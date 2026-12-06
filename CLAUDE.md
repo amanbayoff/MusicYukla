@@ -1,0 +1,48 @@
+# MusicYukla — AI yordamchilar uchun yo'riqnoma (AGENTS.md = CLAUDE.md, mazmuni bir xil)
+
+## Loyiha nima qiladi
+Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
+YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. yt-dlp, ytmusicapi, ffmpeg, mutagen.
+Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.1.0).
+
+## Papkalar va asosiy fayllar
+- `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
+- `app\downloader.py` — navbat dvigateli (`DownloadManager`, `Item`, `Batch`), MP3/audio kodlash, loudnorm, teglar.
+- `app\media.py` — YouTube qidiruv, havola tahlili, video/audio/rasm yuklash (`process_media`).
+- `app\queue_store.py` — `%APPDATA%\MusicYukla\queue.json` (atomik), chala fayllar `%LOCALAPPDATA%\MusicYukla\partial`.
+- `app\errors.py` — xato tasnifi: `is_network`, `is_throttle`, `is_outdated`, `friendly`.
+- `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
+  `autostart.py` (HKCU Run), `i18n.py` (barcha matnlar uz/ru), `models.py`, `textutil.py`, `paths.py`.
+- `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `youtube_page.py`, `notifier.py`...
+- `tests\` — pytest + `smoke_ui.py`; `tests\real\` — haqiqiy jarayon sinovlari.
+- `tools\fetch_ffmpeg.ps1` — shared ffmpeg yuklash. `MusicYukla.spec` — PyInstaller. `installer.iss` — Inno Setup.
+- `PROGRESS.md` — ish jurnali va holat.
+
+## Yig'ish
+`build.bat`: venv + requirements -> `bin\` ga ffmpeg (shared) va deno -> PyInstaller (`dist\MusicYukla\` papka va
+`dist\MusicYukla-Portable.exe`) -> Inno Setup (`dist\MusicYukla-Setup-<versiya>.exe`; topilmasa winget bilan o'rnatadi).
+
+## Testlar (har o'zgarishdan keyin)
+```
+.venv\Scripts\python.exe -m pytest tests -q
+set QT_QPA_PLATFORM=offscreen & set MUSICYUKLA_NO_FIRSTRUN=1 & .venv\Scripts\python.exe tests\smoke_ui.py
+dist\MusicYukla\MusicYukla.exe --selftest        (yonida selftest.txt, oxirida NATIJA: OK)
+.venv\Scripts\python.exe tests\real\rt_kill.py   (va rt_net, rt_pause, rt_restart, rt_youtube — tests\real\README.md)
+```
+Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtiriladi, `MUSICYUKLA_RUN_KEY`).
+
+## Ish qoidalari
+- Boshlashdan oldin `PROGRESS.md` va `git log --oneline -20`, `git status` ni o'qi; xotiraga tayanma.
+- Band/vazifa: `[ ]` -> `[~]` -> testlar o'tsa `[x]` + 1-3 qator izoh + commit. Testlar o'tmagan kodni commit qilma.
+- Ikki marta tuzalmasa: PROGRESS.md ga "TO'XTADI: sabab" yoz va foydalanuvchiga ayt.
+- Interfeys matnlari faqat o'zbek va rus tilida, faqat `app\i18n.py` orqali. Dizayn: mavjud uslub, qorong'i/yorug' mavzu.
+- Har yangi funksiyaga test.
+
+## Ma'lum muammolar va cheklovlar
+- YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\MusicYukla\ytdlp\`).
+- Haqiqiy uyqu rejimi, Wi-Fi uzilishi, YouTube 429 faqat simulyatsiya bilan sinalgan; bildirishnoma ekranda qo'lda tekshirilmagan.
+- Tinch yozuvlarda tenglash sekin (+~13 s, dinamik loudnorm); odatiy qo'shiqda +0.7-0.9 s.
+- Portable .exe har ochilishda ~400 MB ni %TEMP% ga ochadi (~2.5 s); installer versiyasi ~0.5 s.
+- GitHub yuklashlari ba'zan osilib qoladi: build.bat'da vaqt cheklovi va qayta urinish bor.
+- Offscreen skrinshotlarda shrift yo'q (kvadratlar) — bu normal.

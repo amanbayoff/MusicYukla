@@ -1,10 +1,37 @@
+# yig'ish natijalari va muhit
 .venv/
+venv/
 build/
 dist/
 bin/
 __pycache__/
 *.pyc
-selftest.txt
-_baseline_*/
 .pytest_cache/
 *.spec.bak
+_baseline_*/
+
+# ilova ish vaqtida yozadigan fayllar (asl nusxalari %APPDATA% / %LOCALAPPDATA% da, repoga kirmasin)
+selftest.txt
+settings.json
+history.json
+queue.json
+error.log
+*.log
+*.part
+*.ytdl
+
+# shaxsiy sozlamalar va maxfiy ma'lumotlar
+.env
+.env.*
+*.pem
+*.key
+cookies*.txt
+.claude/settings.local.json
+.idea/
+.vscode/
+*.code-workspace
+
+# tizim
+Thumbs.db
+desktop.ini
+.DS_Store

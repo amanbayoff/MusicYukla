@@ -21,6 +21,15 @@ MP3 (320 kbps, ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Xohlasan
 Tekshirish: `MusicYukla.exe --selftest` (yoki `MusicYukla-Portable.exe --selftest`; ffmpeg/MP3 va video dekodlash,
 GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` paydo bo'ladi, oxirida `NATIJA: OK`).
 
+## Toza kompyuterda qayta tiklash (installersiz)
+
+1. [Git](https://git-scm.com/download/win) va [Python 3.11+](https://www.python.org/downloads/) ni o'rnating
+   ("Add python.exe to PATH" ni belgilang).
+2. Repo'ni yuklang (yopiq repo — GitHub hisobingizga kirgan bo'lishingiz kerak):
+   `git clone https://github.com/<hisob>/MusicYukla.git` va `cd MusicYukla`.
+3. `build.bat` ni ishga tushiring. U hamma narsani o'zi yuklab oladi (kutubxonalar, ffmpeg, deno, Inno Setup) va
+   `dist\MusicYukla-Setup-1.1.0.exe`, `dist\MusicYukla-Portable.exe` ni yig'adi (5–10 daqiqa, internet kerak).
+4. Tayyor: installerni o'rnating yoki portable .exe ni oching. Tekshirish: `MusicYukla.exe --selftest`.
 ## Foydalanish
 
 - **Bosh sahifa** — O'zbekiston / Qozog'iston / Rossiya top qo'shiqlari (Top 10 / Top 50). Davlat uchun
