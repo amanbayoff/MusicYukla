@@ -13,7 +13,8 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="my_smoke_")
 os.environ.update(QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"),
-                  APPDATA=os.path.join(TMP, "appdata"), LOCALAPPDATA=os.path.join(TMP, "local"))
+                  APPDATA=os.path.join(TMP, "appdata"), LOCALAPPDATA=os.path.join(TMP, "local"),
+                  MUSICYUKLA_RUN_KEY=r"Software\MusicYuklaSmoke\Run")  # haqiqiy autostart'ga tegmaslik
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(TMP, "shots")
 os.makedirs(SHOTS, exist_ok=True)
 
@@ -458,6 +459,20 @@ check(cbs.get("auto_resume") is not None and cbs["auto_resume"].isChecked(),
 cbs["auto_resume"].setChecked(False)
 check(ctx.settings.get("auto_resume") is False, "Sozlama: davom ettirish o'chirildi va saqlandi")
 cbs["auto_resume"].setChecked(True)
+if os.name == "nt":
+    from app import autostart  # noqa: E402
+    check("autostart" in cbs and not cbs["autostart"].isChecked(), "Sozlama: Windows bilan ishga tushish (standart o'chiq)")
+    cbs["autostart"].setChecked(True)
+    check(ctx.settings.get("autostart") is True and (autostart.current() or "").endswith("--minimized"),
+          "Sozlama: autostart yoqildi (Run yozuvi --minimized bilan)")
+    cbs["autostart"].setChecked(False)
+    check(not autostart.is_enabled() and ctx.settings.get("autostart") is False, "Sozlama: autostart o'chirildi")
+    import winreg  # noqa: E402
+    for _k in (r"Software\MusicYuklaSmoke\Run", r"Software\MusicYuklaSmoke"):
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _k)
+        except OSError:
+            pass
 
 print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
 win._force_close = True

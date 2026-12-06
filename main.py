@@ -74,6 +74,9 @@ def main() -> int:
         pass
     # oyna yopilib, dastur chiqayotganda: ishlayotganlar to'xtatiladi va "kutmoqda" bo'lib saqlanadi
     app.aboutToQuit.connect(lambda: ctx.manager.shutdown())
+    # Windows bilan birga ishga tushish: dastur ko'chgan/yangilangan bo'lsa yo'l yangilanadi
+    from app import autostart
+    autostart.sync(bool(ctx.settings.get("autostart")))
     ctx.ytm = YTM()
     ctx.theme = ThemeManager(app, ctx.settings)
     ctx.ytdlp_source = ytdlp_source
@@ -95,6 +98,8 @@ def main() -> int:
             old.player.stop()
             old.close()
             old.deleteLater()
+        elif "--minimized" in sys.argv:  # Windows bilan birga ishga tushganda
+            win.showMinimized()
         else:
             win.show()
         if page is not None:

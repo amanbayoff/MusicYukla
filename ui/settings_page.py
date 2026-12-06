@@ -147,9 +147,21 @@ class SettingsPage(ScrollPage):
 
     @staticmethod
     def behavior_options() -> list[tuple[str, str]]:
-        return [("auto_resume", t("s_auto_resume"))]
+        from app import autostart
+        opts = [("auto_resume", t("s_auto_resume"))]
+        if autostart.supported():
+            opts.append(("autostart", t("s_autostart")))
+        return opts
 
     def _behavior(self, key: str, on: bool):
+        if key == "autostart":
+            from app import autostart
+            if not autostart.set_enabled(on):
+                self.ctx.toast(t("autostart_fail"), error=True)
+                self.cbs[key].blockSignals(True)
+                self.cbs[key].setChecked(not on)
+                self.cbs[key].blockSignals(False)
+                return
         self.ctx.settings.set(key, on)
 
     def _cookies(self, i):

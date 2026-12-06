@@ -28,7 +28,7 @@ Qoidalar:
 - [x] 3. Internet uzilishi va uyqu: "Internet kutilmoqda" (15–30 s tekshiruv), urinishlar sarflanmaydi,
       haqiqiy xato avvalgidek "xato".
 - [x] 4. yt-dlp'dan keyin qayta ishga tushirish: navbat saqlanadi, chalalar to'xtatiladi, keyin davom etadi.
-- [ ] 5. Windows bilan birga ishga tushish (HKCU Run, standart o'chiq, kichraytirilgan, uninstall'da o'chadi).
+- [x] 5. Windows bilan birga ishga tushish (HKCU Run, standart o'chiq, kichraytirilgan, uninstall'da o'chadi).
 - [ ] 6. Ovozni tenglash: loudnorm ikki o'tishli (-14 LUFS, TP -1 dB), faqat audio, bitrate/teg/muqova saqlanadi;
       sekinlashish va 3 qo'shiqda LUFS oldin -> keyin o'lchovi.
 - [ ] 7. Bildirishnoma: partiya tugaganda, oyna orqada bo'lsa Windows bildirishnomasi; bosilsa "Yuklashlar";
@@ -59,3 +59,8 @@ Uyquni o'zi haqiqiy sinalmadi (faqat wake() chaqiruvi testda).
 `main.perform_restart`: avval `manager.shutdown()` (ishlayotganlar "kutmoqda" bo'lib saqlanadi, .part qoladi), keyin
 `--resume` bilan yangi jarayon; u avtomatik davom o'chiq bo'lsa ham davom ettiradi, ⏸ qilinganlar to'xtatilgan qoladi.
 Yangi jarayon ochilmasa `manager.reopen()` - yuklashlar shu jarayonda davom etadi.
+### 5
+`app\autostart.py` (HKCU Run, administratorsiz; `MUSICYUKLA_RUN_KEY` bilan testlar sinov kalitini ishlatadi), sozlama
+standart o'chiq, ochilishda yo'l moslanadi. `--minimized` haqiqiy oynada IsIconic=True bilan tekshirildi.
+installer.iss: `[Registry] ValueType: none; Flags: uninsdeletevalue` - uninstall'da o'chishi 9-bandda tekshiriladi.
+Navbat davom etishi "Ochilganda davom ettirish" sozlamasiga bo'ysunadi (standart yoqilgan).

@@ -33,6 +33,7 @@ DEFAULTS = {
     "check_ytdlp_on_start": True,  # avtomatik jim tekshirish (har 24 soatda, ilova ochiq bo'lsa ham)
     "ytdlp_last_check": 0.0,
     "auto_resume": True,          # ochilganda tugallanmagan yuklashlar o'zi davom etadi
+    "autostart": False,           # Windows bilan birga (kichraytirilgan) ishga tushish
     "home_country": "UZ",
     "home_top": 50,
     "volume": 80,
