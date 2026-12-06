@@ -452,6 +452,51 @@ win.theme.toggle()
 nb.items[0].status = _DONE
 nb.finished = True
 
+# ---------------- Bildirishnoma: partiya tugaganda (oyna orqada -> Windows, oldinda -> ichki xabar)
+from ui.notifier import Notifier  # noqa: E402
+
+
+class FakeNotifier(Notifier):
+    @staticmethod
+    def available():
+        return True
+
+    def notify(self, title, text):
+        self.sent.append((title, text))
+        return True
+
+
+ctx.notifier = FakeNotifier()
+ctx.window = win
+win._is_foreground = lambda: False
+tracks3 = [_Track(video_id=f"nt{i}", title=f"Bildirish {i}", artists=["Bojalar"]) for i in range(3)]
+nb1 = ctx.manager.enqueue(tracks3, "Bojalar", False, False, force=True)
+wait(lambda: nb1.finished and nb1.complete, 10, "notify batch")
+pump(200)
+check(ctx.notifier.sent == [("MusicYukla", _t("notify_body", name="Bojalar", done=3))],
+      f"Bildirishnoma: oyna orqada -> Windows bildirishnomasi {ctx.notifier.sent}")
+win.show_page(HOME)
+ctx.notifier.clicked.emit()
+pump(100)
+check(win.stack.currentWidget() is win.downloads, "Bildirishnoma: bosilganda 'Yuklashlar' ochildi")
+win._is_foreground = lambda: True
+win.toast_w.hide()
+nb2 = ctx.manager.enqueue([_Track(video_id="nt9", title="Oldinda", artists=["Bojalar"])], "Oldinda", False, False,
+                          force=True)
+wait(lambda: nb2.finished and nb2.complete, 10, "notify batch 2")
+pump(200)
+check(len(ctx.notifier.sent) == 1 and win.toast_w.isVisible() and "Oldinda" in win.toast_w.text(),
+      "Bildirishnoma: oyna oldinda -> faqat ichki xabar")
+ctx.settings.set("notify", False)
+win._is_foreground = lambda: False
+nb3 = ctx.manager.enqueue([_Track(video_id="nt8", title="O'chiq", artists=["Bojalar"])], "Ochiq", False, False,
+                          force=True)
+wait(lambda: nb3.finished and nb3.complete, 10, "notify batch 3")
+pump(200)
+check(len(ctx.notifier.sent) == 1, "Bildirishnoma: sozlamada o'chirilsa chiqmaydi")
+ctx.settings.set("notify", True)
+del win._is_foreground
+
 # ---------------- Sozlamalar: yuklashlar xatti-harakati
 cbs = win.settings_page.cbs
 check(cbs.get("auto_resume") is not None and cbs["auto_resume"].isChecked(),

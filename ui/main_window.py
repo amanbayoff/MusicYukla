@@ -322,14 +322,47 @@ class MainWindow(QMainWindow):
     def _batch_finished(self, bid):
         b = self.manager.get(bid)
         self._update_dl_badge()
-        if not b:
+        if not b or getattr(self.app_ctx, "window", self) is not self:  # qayta qurilgan eski oyna emas
             return
         if not b.complete:  # to'xtatilganlari bor: partiya hali tugamagan, xabar chiqmaydi
             self.refresh_lists()
             return
         c = b.counts()
-        self.toast(t("finished_toast", name=b.name, done=c["done"], err=c["error"]), error=c["error"] > 0)
         self.refresh_lists()
+        if c["done"] == 0 and c["error"] == 0:  # hammasi o'tkazilgan/bekor qilingan
+            return
+        # oyna orqada (yoki kichraytirilgan) bo'lsa - Windows bildirishnomasi, oldinda bo'lsa - ichki xabar
+        if self.settings.get("notify") and not self._is_foreground():
+            body = (t("notify_body_err", name=b.name, done=c["done"], err=c["error"]) if c["error"]
+                    else t("notify_body", name=b.name, done=c["done"]))
+            if self.notifier().notify("MusicYukla", body):
+                return
+        self.toast(t("finished_toast", name=b.name, done=c["done"], err=c["error"]), error=c["error"] > 0)
+
+    def _is_foreground(self) -> bool:
+        return self.isVisible() and not self.isMinimized() and self.isActiveWindow()
+
+    def notifier(self):
+        """Bildirishnoma xizmati ilova bo'yicha bitta (oyna qayta qurilsa ham)."""
+        n = getattr(self.app_ctx, "notifier", None)
+        if n is None:
+            from .notifier import Notifier
+            n = Notifier()
+            self.app_ctx.notifier = n
+        if not getattr(n, "_wired", False):
+            n.clicked.connect(lambda: self.app_ctx.window.bring_to_front(DOWNLOADS)
+                              if getattr(self.app_ctx, "window", None) is not None else self.bring_to_front(DOWNLOADS))
+            n._wired = True
+        return n
+
+    def bring_to_front(self, page=None):
+        if self.isMinimized():
+            self.showNormal()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        if page is not None:
+            self.show_page(page)
 
     # ------------------------------------------------------------ uyqu rejimi
     def nativeEvent(self, event_type, message):

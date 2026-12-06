@@ -31,7 +31,7 @@ Qoidalar:
 - [x] 5. Windows bilan birga ishga tushish (HKCU Run, standart o'chiq, kichraytirilgan, uninstall'da o'chadi).
 - [x] 6. Ovozni tenglash: loudnorm ikki o'tishli (-14 LUFS, TP -1 dB), faqat audio, bitrate/teg/muqova saqlanadi;
       sekinlashish va 3 qo'shiqda LUFS oldin -> keyin o'lchovi.
-- [ ] 7. Bildirishnoma: partiya tugaganda, oyna orqada bo'lsa Windows bildirishnomasi; bosilsa "Yuklashlar";
+- [x] 7. Bildirishnoma: partiya tugaganda, oyna orqada bo'lsa Windows bildirishnomasi; bosilsa "Yuklashlar";
       oldinda bo'lsa ichki xabar; sozlamada o'chiriladi.
 - [ ] 8. Haqiqiy sinovlar: majburiy yopish (.part baytlari), internet uzilishi, ⏸/▶ + qayta ochish,
       qayta ishga tushirish, YouTube 10 qo'shiq yopib-ochish.
@@ -73,3 +73,7 @@ muqova mutagen orqali; video'ga qo'llanmaydi; Opus `-vbr constrained` (bitreyt t
 | Bojalar - Boyvachcha | -10.2 -> -14.0 | -2.8 dB | 1.75 -> 2.48 s |
 | Skrillex - Bangarang (baland) | -4.7 -> -14.0 | -3.6 dB | 2.12 -> 2.98 s |
 Odatiy qo'shiqda +0.7-0.9 s (~10 s li yuklashga ~7%); tinch/cho'qqili yozuvlarda +13 s. Hammasi 320 kbps.
+### 7
+`ui\notifier.py` (QSystemTrayIcon.showMessage = Windows bildirishnomasi; bosish -> oyna oldinga + "Yuklashlar").
+Faqat partiya to'liq tugaganda (to'xtatilganlari bo'lsa chiqmaydi), faqat joriy oyna; oyna oldinda -> ichki xabar.
+Haqiqiy platformada tepsi mavjud va showMessage xatosiz; ekrandagi ko'rinishi va bosish qo'lda tekshirilmagan.

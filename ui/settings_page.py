@@ -148,7 +148,7 @@ class SettingsPage(ScrollPage):
     @staticmethod
     def behavior_options() -> list[tuple[str, str]]:
         from app import autostart
-        opts = [("auto_resume", t("s_auto_resume")), ("normalize", t("s_normalize"))]
+        opts = [("auto_resume", t("s_auto_resume")), ("normalize", t("s_normalize")), ("notify", t("s_notify"))]
         if autostart.supported():
             opts.append(("autostart", t("s_autostart")))
         return opts
