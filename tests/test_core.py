@@ -95,3 +95,20 @@ def test_auto_parallel_and_migration(tmp_path):
     assert Settings(str(p)).get("parallel") == 3
     p.write_text(json.dumps({"parallel": 5}), encoding="utf-8")
     assert Settings(str(p)).get("parallel") == 5
+
+
+def test_settings_history_queue_read_bom_files(tmp_path):
+    """Notepad "UTF-8 with BOM" saqlasa ham sozlamalar/tarix/navbat yo'qolmasin (oldin jimgina standartga qaytardi)."""
+    import json
+    from app.config import Settings
+    from app.history import History
+    from app.queue_store import QueueStore
+    bom = "\ufeff"
+    (tmp_path / "s.json").write_text(bom + json.dumps({"quality": 192, "language": "ru", "autostart": True}),
+                                     encoding="utf-8")
+    s = Settings(str(tmp_path / "s.json"))
+    assert s.get("quality") == 192 and s.get("language") == "ru" and s.get("autostart") is True
+    (tmp_path / "h.json").write_text(bom + json.dumps([{"video_id": "v1", "title": "Yor", "key": "k"}]), encoding="utf-8")
+    assert len(History(str(tmp_path / "h.json")).items) == 1
+    (tmp_path / "q.json").write_text(bom + json.dumps({"version": 1, "batches": [{"id": "x"}]}), encoding="utf-8")
+    assert QueueStore(str(tmp_path / "q.json")).load() == [{"id": "x"}]

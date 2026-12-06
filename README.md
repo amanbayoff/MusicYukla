@@ -10,7 +10,7 @@ MP3 (320 kbps, ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Xohlasan
 2. Shu papkada `build.bat` ni ikki marta bosing. U kutubxonalarni o'rnatadi, ffmpeg (`tools\fetch_ffmpeg.ps1`:
    BtbN "gpl-shared" yig'masi — `ffmpeg.exe` va `ffprobe.exe` bitta DLL to'plamini ishlatadi; bo'lmasa gyan.dev statik
    yig'masi) va `deno.exe` ni `bin\` ga yuklab oladi va ilovani yig'adi (taxminan 5–10 daqiqa). Natija:
-   - `dist\MusicYukla-Setup-1.0.0.exe` — o'rnatuvchi (tavsiya etiladi). Ichida "bitta papka" (onedir) yig'masi bor:
+   - `dist\MusicYukla-Setup-1.1.0.exe` — o'rnatuvchi (tavsiya etiladi). Ichida "bitta papka" (onedir) yig'masi bor:
      tez ochiladi (~0.5 s), chunki har ochilishda hech narsa vaqtinchalik papkaga ochilmaydi.
    - `dist\MusicYukla-Portable.exe` — ko'chma bitta fayl, o'rnatish shart emas. Har ochilishda ~400 MB ni `%TEMP%`
      ga ochadi, shuning uchun sekinroq ochiladi (~2.5 s).
@@ -39,7 +39,19 @@ GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` pay
   "Tahlil qilish" → kerakli fayllarni belgilang → format tanlang → yuklang. Video, audio va rasm (Pinterest/Instagram).
   Qidiruv maydoniga havola qo'ysangiz ham shu bo'limga o'tadi.
 - **Yuklashlar** — navbat, progress, xatolar ro'yxati, "Xatolarni qayta urinish", "Papkani ochish", tarix.
-- **Sozlamalar** — papka, til, mavzu, MP3 sifati, parallel soni (standart: protsessor oqimlari / 2, 2 dan 6 gacha), standart holatlar, kirill→lotin (eski magnitolalar uchun),
+  Har qatorda ⏸/▶ (to'xtatish/davom ettirish), tepada "Hammasini to'xtatish", "Hammasini davom ettirish",
+  "Hammasini bekor qilish". To'xtatilganda chala fayl saqlanadi, bekor qilinganda o'chadi.
+- **Navbat yo'qolmaydi** — navbat doim `%APPDATA%\MusicYukla\queue.json` ga yoziladi. Dastur yopilsa, majburan
+  o'chirilsa yoki kompyuter o'chsa, keyingi ochilishda tugallanmaganlar qolgan joyidan davom etadi (yt-dlp `.part`
+  faylidan; MP3 ga aylantirish uzilsa faqat shu qadam qayta bajariladi). To'xtatilganlar to'xtatilgan holda qoladi.
+  Chala fayllar: `%LOCALAPPDATA%\MusicYukla\partial`, 7 kundan eskilari o'chiriladi.
+- **Internet uzilsa** — element "Internet kutilmoqda" bo'ladi va aloqa qaytgach o'zi davom etadi (har 15–30 s
+  tekshiriladi, kompyuter uyqudan uyg'onganda darhol). Haqiqiy xatolar (video o'chirilgan, havola yo'q) — "xato".
+- **Ovozni tenglash** — barcha audio yuklashlar (MP3/M4A/OPUS/FLAC/WAV) bir xil balandlikda: EBU R128, -14 LUFS,
+  true peak -1 dB. Bitreyt, teglar va muqova saqlanadi; videolarga qo'llanmaydi.
+- **Bildirishnoma** — partiya tugaganda, oyna orqada bo'lsa, Windows bildirishnomasi ("Bojalar: 12 ta tayyor,
+  1 ta xato"); bosilsa "Yuklashlar" ochiladi.
+- **Sozlamalar** — papka, til, mavzu, MP3 sifati, parallel soni (standart: protsessor oqimlari / 2, 2 dan 6 gacha), "Ochilganda davom ettirish", "Ovozni tenglash", "Bildirishnoma", "Windows bilan birga ishga tushish" (kichraytirilgan holda; o'chirishda installer yozuvni olib tashlaydi), standart holatlar, kirill→lotin (eski magnitolalar uchun),
   brauzer cookie'lari (Instagram/yopiq videolar uchun), yt-dlp ni yangilash.
 
 Fayllar: `Musiqa\MusicYukla\<Artist>\Artist - Qo'shiq.mp3` yoki `Musiqa\MusicYukla\<Artist>.zip`.
@@ -64,11 +76,13 @@ o'sha saytga kirgan brauzerni tanlang (Chrome/Edge ochiq bo'lsa cookie o'qilmasl
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt pytest
 python main.py
-python -m pytest tests            # nom tozalash, dublikat, ffmpeg/ID3, ZIP
+python -m pytest tests            # nom tozalash, dublikat, ffmpeg/ID3, ZIP, navbat, ⏸/▶, internet, tenglash
+python tests\real\rt_kill.py      # haqiqiy jarayon sinovlari (tests\real\README.md)
 python tests\smoke_ui.py shots    # interfeys (soxta ma'lumot bilan) + skrinshotlar
 ```
 
 Tuzilma: `app/` — mantiq (ytm.py qidiruv/artist/chart, downloader.py yuklash/ZIP, textutil.py nom tozalash,
-models.py dublikat filtri, history.py, updater.py, i18n.py), `ui/` — PySide6 interfeys, `tests/` — sinovlar.
+models.py dublikat filtri, history.py, updater.py, i18n.py, queue_store.py navbat fayli, autostart.py, errors.py
+xato turlari), `ui/` — PySide6 interfeys (notifier.py bildirishnoma), `tests/` — sinovlar. Ish jurnali: `PROGRESS.md`.
 
 Eslatma: faqat o'zingiz huquqiga ega bo'lgan yoki shaxsiy foydalanishga ruxsat etilgan kontentni yuklang.

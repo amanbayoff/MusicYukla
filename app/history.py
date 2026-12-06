@@ -21,7 +21,7 @@ class History:
     def load(self):
         with self._lock:
             try:
-                with open(self.path, "r", encoding="utf-8") as f:
+                with open(self.path, "r", encoding="utf-8-sig") as f:
                     data = json.load(f)
                 self.items = [x for x in data if isinstance(x, dict) and x.get("video_id")]
             except (OSError, ValueError):

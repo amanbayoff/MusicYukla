@@ -58,7 +58,7 @@ class Settings:
 
     def load(self) -> None:
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
+            with open(self.path, "r", encoding="utf-8-sig") as f:  # Notepad BOM qo'shishi mumkin
                 stored = json.load(f)
             if isinstance(stored, dict):
                 for k, v in stored.items():

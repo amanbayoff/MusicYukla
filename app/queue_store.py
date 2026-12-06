@@ -113,7 +113,7 @@ class QueueStore:
 
     def load(self) -> list[dict]:
         try:
-            with open(self.path, encoding="utf-8") as f:
+            with open(self.path, encoding="utf-8-sig") as f:
                 data = json.load(f)
         except FileNotFoundError:
             return []

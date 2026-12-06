@@ -35,7 +35,7 @@ Qoidalar:
       oldinda bo'lsa ichki xabar; sozlamada o'chiriladi.
 - [x] 8. Haqiqiy sinovlar: majburiy yopish (.part baytlari), internet uzilishi, ⏸/▶ + qayta ochish,
       qayta ishga tushirish, YouTube 10 qo'shiq yopib-ochish.
-- [ ] 9. Yakun: 1.1.0, README, to'liq tsikl (1.0 ustidan o'rnatish, sozlama/tarix saqlanishi), ochilish vaqti, hisobot.
+- [~] 9. Yakun: 1.1.0, README, to'liq tsikl (1.0 ustidan o'rnatish, sozlama/tarix saqlanishi), ochilish vaqti, hisobot.
 
 ## Izohlar
 
