@@ -1,6 +1,8 @@
 """Asosiy oyna: yon navigatsiya, yuqori qidiruv, sahifalar, mini-pleer."""
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QSize, QTimer
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow,
                                QStackedWidget, QVBoxLayout, QWidget)
@@ -21,6 +23,7 @@ from .update_bar import UpdateBar
 from .widgets import GradientBackground, Toast, ask, button, label, refresh_icons
 
 HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, WATCH, LINKS = range(8)
+WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC = 0x0218, 0x0007, 0x0012
 YT_PAGES = (YOUTUBE, WATCH)
 
 
@@ -327,6 +330,19 @@ class MainWindow(QMainWindow):
         c = b.counts()
         self.toast(t("finished_toast", name=b.name, done=c["done"], err=c["error"]), error=c["error"] > 0)
         self.refresh_lists()
+
+    # ------------------------------------------------------------ uyqu rejimi
+    def nativeEvent(self, event_type, message):
+        """Windows: kompyuter uyqudan uyg'onganda "Internet kutilmoqda" elementlari darhol tekshiriladi."""
+        if os.name == "nt" and event_type in (b"windows_generic_MSG", "windows_generic_MSG"):
+            try:
+                import ctypes.wintypes
+                msg = ctypes.wintypes.MSG.from_address(int(message))
+                if msg.message == WM_POWERBROADCAST and msg.wParam in (PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC):
+                    self.manager.wake()
+            except (ValueError, TypeError, OSError):
+                pass
+        return super().nativeEvent(event_type, message)
 
     # ------------------------------------------------------------ yt-dlp yangilanishi
     def _on_outdated(self, err: str):

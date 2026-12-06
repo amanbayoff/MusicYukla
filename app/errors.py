@@ -1,6 +1,7 @@
 """Xatolarni tushunarli xabarga aylantirish."""
 from __future__ import annotations
 
+import re
 import socket
 
 from .i18n import t
@@ -15,7 +16,8 @@ def _chain(exc: BaseException):
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
         yield exc
-        exc = exc.__cause__ or exc.__context__
+        # yt-dlp DownloadError asl xatoni exc_info ichida saqlaydi
+        exc = exc.__cause__ or exc.__context__ or (getattr(exc, "exc_info", None) or [None, None])[1]
 
 
 def error_text(exc: BaseException) -> str:
@@ -27,6 +29,43 @@ _THROTTLE = ("http error 429", "too many requests", "sign in to confirm", "not a
 # yt-dlp eskirgan bo'lishi mumkin (YouTube o'zgargan): yangilashni taklif qilish kerak
 _OUTDATED = ("sign in to confirm", "nsig", "n challenge", "n-challenge", "signature extraction",
              "http error 403", "403: forbidden", "requested format is not available")
+
+
+_NET_TEXT = ("getaddrinfo", "name resolution", "nodename nor servname", "network is unreachable",
+             "connection refused", "connection reset", "connection aborted", "timed out", "timeout",
+             "no route to host", "temporary failure", "remote end closed", "remotedisconnected",
+             "incompleteread", "did not get any data blocks", "unable to connect", "failed to establish",
+             "errno 11001", "errno 11002", "winerror 10051", "winerror 10053", "winerror 10054",
+             "winerror 10060", "winerror 10061", "winerror 10065", "eof occurred in violation of protocol",
+             "connection broken", "read error", "network error")
+# server javob bergan: bu tarmoq uzilishi emas, haqiqiy xato
+_HTTP_CODE = re.compile(r"http error \d{3}|status code \d{3}|\b(4\d\d|5\d\d): ")
+_REAL = ("video unavailable", "private video", "has been removed", "not available", "unsupported url",
+         "no video formats", "requested format", "sign in", "copyright", "404", "403", "410")
+
+
+def is_network(exc: BaseException) -> bool:
+    """Internet uzilishi (qaytgach o'zi davom etadi) - haqiqiy xatodan (havola yo'q, video o'chirilgan) farqli."""
+    if isinstance(exc, UserError):
+        return False
+    text = error_text(exc)
+    if _HTTP_CODE.search(text) or any(w in text for w in _REAL):
+        return False
+    net_types = (ConnectionError, socket.timeout, socket.gaierror, TimeoutError)
+    try:
+        import http.client
+        net_types += (http.client.IncompleteRead, http.client.RemoteDisconnected)
+    except Exception:  # pragma: no cover
+        pass
+    for e in _chain(exc):
+        if isinstance(e, net_types):
+            return True
+        # urllib.error.URLError: asl ulanish xatosi .reason da (HTTPError bo'lsa yuqorida kod bilan ajratilgan)
+        if isinstance(getattr(e, "reason", None), net_types):
+            return True
+    if "unable to download webpage" in text or "unable to download video data" in text:
+        return True  # HTTP kodi yo'q (yuqorida tekshirildi) -> ulanish muammosi
+    return any(w in text for w in _NET_TEXT)
 
 
 def is_throttle(exc: BaseException) -> bool:

@@ -97,7 +97,7 @@ def fake_processor(track, dest, *, kbps, number, total, width, translit, max_len
         time.sleep(0.02)
     attempts[track.video_id] = attempts.get(track.video_id, 0) + 1
     if track.video_id in ("a3",) and attempts[track.video_id] == 1:
-        raise ConnectionError("getaddrinfo failed")
+        raise RuntimeError("ERROR: [youtube] a3: Video unavailable")  # haqiqiy xato (tarmoq emas)
     os.makedirs(dest, exist_ok=True)
     path = os.path.join(dest, make_filename(track.artist_text, track.file_title, number, width=width,
                                             max_len=max_len, translit=translit))
@@ -221,7 +221,8 @@ print("   zip:", names)
 check(len(names) == c["done"], "ZIP ichida barcha tayyor fayllar")
 check(all(n[:2].isdigit() and n.endswith(".mp3") for n in names), "Tartib raqami 01 - ...")
 err_msg = next(it.message for it in b.items if it.status == "error")
-check("Internet" in err_msg, f"Xato xabari tushunarli: {err_msg}")
+from app.i18n import t as _tt  # noqa: E402
+check(err_msg == _tt("err_unavailable"), f"Xato xabari tushunarli: {err_msg}")
 win.show_page(DOWNLOADS)
 shot("06_downloads_with_error")
 ctx.manager.retry_failed(b.id)
@@ -433,10 +434,22 @@ check(not card.toggles["p0"].isVisible(), "Yuklashlar: tugagan elementda tugma y
 win.downloads.btn_resume_all.click()
 wait(lambda: pb.complete, name="resume all")
 check(pb.complete and all(it.status == _DONE for it in pb.items), "Yuklashlar: hammasini davom ettirish")
+from app.models import ST_NET as _NET  # noqa: E402
+nb = Batch(id="netb", name="Internet", items=[Item(track=_Track(video_id="n0", title="Tarmoq", artists=["Bojalar"]),
+                                                   status=_NET)],
+           zip=False, numbering=False, force=False, out_dir=os.path.join(TMP, "Music"), kbps=320,
+           translit=False, max_len=100, parallel=1)
+ctx.manager._add_batch(nb)
+pump(100)
+ncard = win.downloads.cards["netb"]
+check(ncard.items["n0"].text(2) == _t("st_net") and ncard.toggles["n0"].property("icon_name") == "pause",
+      "Yuklashlar: 'Internet kutilmoqda' holati va ⏸ tugmasi")
 win.theme.toggle()
 pump(100)
 shot("27_downloads_light")
 win.theme.toggle()
+nb.items[0].status = _DONE
+nb.finished = True
 
 # ---------------- Sozlamalar: yuklashlar xatti-harakati
 cbs = win.settings_page.cbs

@@ -25,7 +25,7 @@ Qoidalar:
       7 kundan eski chala fayllarni tozalash.
 - [x] 2. ⏸/▶ har elementda, "Hammasini to'xtatish/davom ettirish", "Bekor qilish"; to'xtatishda .part qoladi,
       bekor qilishda o'chadi; to'xtatilgan holat queue.json da; YouTube cheklovi kutishida ham ⏸ ishlaydi.
-- [ ] 3. Internet uzilishi va uyqu: "Internet kutilmoqda" (15–30 s tekshiruv), urinishlar sarflanmaydi,
+- [x] 3. Internet uzilishi va uyqu: "Internet kutilmoqda" (15–30 s tekshiruv), urinishlar sarflanmaydi,
       haqiqiy xato avvalgidek "xato".
 - [ ] 4. yt-dlp'dan keyin qayta ishga tushirish: navbat saqlanadi, chalalar to'xtatiladi, keyin davom etadi.
 - [ ] 5. Windows bilan birga ishga tushish (HKCU Run, standart o'chiq, kichraytirilgan, uninstall'da o'chadi).
@@ -50,3 +50,8 @@ uid, o'z to'xtatish signali va sababi (pause/cancel/shutdown); yopilishda bekor 
 Yuklashlar sahifasida har qatorda ⏸/▶, alohida qatorda "Hammasini to'xtatish/davom ettirish/bekor qilish (tasdiq bilan)".
 To'xtatilganlar queue.json da `pause`, qayta ochilganda o'zi boshlanmaydi; cheklov kutishida ⏸ 1 s ichida ishlaydi.
 Yo'l-yo'lakay: uzun statistika (ZIP yo'li) kartani kengaytirib yuborardi - endi qatorga o'raladi.
+### 3
+`errors.is_network` tarmoqni haqiqiy xatodan ajratadi (HTTP kodi, "video unavailable" va h.k. hech qachon tarmoq emas).
+"Internet kutilmoqda" (ST_NET): 15-30 s da host porti tekshiriladi, urinish sarflanmaydi, ⏸ ishlaydi; uyg'onish -
+WM_POWERBROADCAST -> manager.wake(). Lokal server to'xtatib-qayta yoqilgan haqiqiy test: Range bilan davom etdi.
+Uyquni o'zi haqiqiy sinalmadi (faqat wake() chaqiruvi testda).

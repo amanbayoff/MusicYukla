@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
-from .errors import UserError, friendly, is_outdated, is_throttle
+from .errors import UserError, friendly, is_network, is_outdated, is_throttle
 from .i18n import t
 from .models import (ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP,
                      ST_WAIT, Track)
@@ -321,6 +321,30 @@ THROTTLE_PARALLEL = 2
 THROTTLE_WAIT = (30.0, 60.0)
 THROTTLE_RETRIES = 3
 
+# Internet uzilishi: element "Internet kutilmoqda" bo'ladi, shu oraliqda aloqa tekshiriladi, qaytgach o'zi davom
+# etadi (urinishlar sarflanmaydi). Aloqa bor-u, xato tarmoqqa o'xshasa - NET_MAX_FALSE martadan keyin "xato".
+NET_RETRY = (15.0, 30.0)
+NET_MAX_FALSE = 3
+
+
+def probe_target(track) -> tuple[str, int]:
+    from urllib.parse import urlparse
+    url = getattr(track, "url", "") or watch_url(track.video_id)
+    p = urlparse(url)
+    return p.hostname or "www.youtube.com", p.port or (80 if p.scheme == "http" else 443)
+
+
+def net_available(host: str, port: int, timeout: float = 5.0) -> bool:
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+NET_PROBE = net_available   # testlar almashtirishi mumkin
+
 
 class _Gate:
     """O'zgaruvchan chegarali semafor + umumiy pauza (YouTube cheklovi paytida hech kim yangi so'rov boshlamaydi)."""
@@ -436,6 +460,7 @@ class DownloadManager(QObject):
         self._cv = threading.Condition()
         self._lock = threading.RLock()
         self._closing = False
+        self._wake_gen = 0
         self._processor = processor or process_any
         self._last_emit: dict[tuple, float] = {}
         self._latest: dict[str, Item] = {}
@@ -743,6 +768,25 @@ class DownloadManager(QObject):
                     return it
         return None
 
+    def wake(self):
+        """Kompyuter uyqudan uyg'ondi (yoki tarmoq o'zgardi): "Internet kutilmoqda" elementlari darhol tekshiradi."""
+        self._wake_gen += 1
+
+    def _net_wait(self, b: Batch, it: Item, host: tuple[str, int]):
+        """Aloqa qaytguncha kutadi (NET_RETRY oralig'ida tekshirib). ⏸/bekor qilish darhol ishlaydi."""
+        import random
+        it.status, it.message = ST_NET, ""
+        self._emit_item(b, it, True)
+        while not it.stop.is_set():
+            gen = self._wake_gen
+            end = time.monotonic() + random.uniform(*NET_RETRY)
+            while not it.stop.is_set() and time.monotonic() < end and gen == self._wake_gen:
+                it.stop.wait(0.5)
+            if it.stop.is_set():
+                return
+            if NET_PROBE(*host):
+                return
+
     def _finish_stop(self, b: Batch, it: Item):
         reason = it.stop_reason or ("shutdown" if self._closing else "cancel")
         with self._lock:
@@ -776,6 +820,7 @@ class DownloadManager(QObject):
 
         def handle(it: Item):
             attempt = 0
+            net_false = [0]
             while True:
                 if it.stop.is_set():
                     return self._finish_stop(b, it)
@@ -830,6 +875,15 @@ class DownloadManager(QObject):
                                        total=THROTTLE_RETRIES)
                         self._emit_item(b, it, True)
                         it.stop.wait(1.0)
+                    continue
+                if err is not None and is_network(err) and net_false[0] < NET_MAX_FALSE:
+                    host = probe_target(it.track)
+                    if NET_PROBE(*host):
+                        # aloqa bor-u, ulanish uzildi (masalan uyg'ongandan keyin): qisqa kutib qayta urinish
+                        net_false[0] += 1
+                        it.stop.wait(2.0)
+                        continue
+                    self._net_wait(b, it, host)
                     continue
                 if err is not None:
                     it.status, it.message = ST_ERR, friendly(err)
