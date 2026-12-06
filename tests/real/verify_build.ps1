@@ -1,4 +1,6 @@
-﻿param([string]$Tag = "x")
+﻿# DIQQAT: $s (ish papkasi) sessiyaning vaqtinchalik papkasiga yozilgan - ishlatishdan oldin o'zgartiring.
+# Kerak: shu papkadagi bench_start.ps1 ($s ga ko'chiring); upgrade_test uchun $s\v100\MusicYukla-Setup-1.0.0.exe.
+param([string]$Tag = "x")
 # build.bat -> selftest (papka + portable) -> installer jim o'rnatish -> o'rnatilgan selftest -> o'chirish
 $ErrorActionPreference = "Continue"
 $proj = "D:\Claude\MusicYukla"

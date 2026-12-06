@@ -35,7 +35,7 @@ Qoidalar:
       oldinda bo'lsa ichki xabar; sozlamada o'chiriladi.
 - [x] 8. Haqiqiy sinovlar: majburiy yopish (.part baytlari), internet uzilishi, ⏸/▶ + qayta ochish,
       qayta ishga tushirish, YouTube 10 qo'shiq yopib-ochish.
-- [~] 9. Yakun: 1.1.0, README, to'liq tsikl (1.0 ustidan o'rnatish, sozlama/tarix saqlanishi), ochilish vaqti, hisobot.
+- [x] 9. Yakun: 1.1.0, README, to'liq tsikl (1.0 ustidan o'rnatish, sozlama/tarix saqlanishi), ochilish vaqti, hisobot.
 
 ## Izohlar
 
@@ -85,3 +85,35 @@ Skriptlar `tests\real\` da. Hammasi haqiqiy `main.py` jarayoni bilan (dev rejim,
 - Qayta ishga tushirish: TOPILGAN XATO - yuklash ketayotganda "Chiqasizmi?" modal oynasi restartni to'sib qo'yardi; olib tashlandi.
   Keyin: eski jarayon ~1 s da chiqdi, 2 element wait + .part, yangi jarayon (auto_resume o'chiq) ikkalasini Range bilan davom ettirdi.
 - YouTube 10 qo'shiq: 3 tasidan keyin yopildi (7 wait), qayta ochilgach 10/10, 320 kbps, muqova, -14±1 LUFS, takrorsiz.
+### 9
+1.1.0: paths.py va installer.iss, README yangilandi. `verify_build.ps1`: yig'ish, selftest (papka + portable, GPU
+dekodlash d3d11va), toza o'rnatish, oyna 525-657 ms, o'chirish toza. `upgrade_test.ps1`: 1.0.0 o'rnatildi -> 1.0.0
+kodining o'zi yozgan sozlamalar (192 kbps, yorug', ru, papka, 80) + 3 ta tarix -> 1.1.0 ustidan o'rnatildi
+(ro'yxatda 1.1.0) -> sozlamalar va tarix saqlandi (tarix fayli xeshi o'zgarmadi) -> autostart yoqilgach 1.1.0 Run
+yozuvini o'zi yaratdi -> uninstall: papka, ro'yxat va Run yozuvi o'chdi, foydalanuvchi ma'lumotlari qoldi.
+TOPILGAN XATO: BOM li settings.json (Notepad) jimgina standartga qaytarilardi -> utf-8-sig (sozlama, tarix, navbat).
+Ochilish (o'rnatilgan, C:, navbatma-navbat 8 tadan): 1.0.0 mediana 456.5 ms, 1.1.0 mediana 462 ms - sekinlashmadi.
+
+## YAKUNIY HISOBOT
+
+| Band | Holat | Izoh |
+|---|---|---|
+| 0 Saqlash tizimi | qilindi | git winget bilan o'rnatildi; har band alohida commit |
+| 1 Navbatni saqlash | qilindi | queue.json atomik; .part dan davom; faqat konvertatsiya qayta; 7 kunlik tozalash |
+| 2 ⏸/▶ | qilindi | har qatorda, "Hammasini ..." tugmalari; cheklov va internet kutishida ham ishlaydi |
+| 3 Internet/uyqu | qilindi (uyqu qisman) | uyg'onish WM_POWERBROADCAST orqali; haqiqiy uyqu sinalmadi |
+| 4 Qayta ishga tushirish | qilindi | haqiqiy sinovda modal tasdiq xatosi topildi va tuzatildi |
+| 5 Autostart | qilindi | HKCU Run, --minimized, uninstall o'chiradi |
+| 6 Ovozni tenglash | qilindi | -14 LUFS; odatiy qo'shiqda +0.7-0.9 s, tinch yozuvda +13 s |
+| 7 Bildirishnoma | qilindi (qisman tekshirildi) | ekranda ko'rinishi va bosish qo'lda tekshirilmagan |
+| 8 Haqiqiy sinovlar | qilindi | 5 ta stsenariy, hammasi haqiqiy jarayon bilan (dev rejim) |
+| 9 Yakun | qilindi | dist\MusicYukla-Setup-1.1.0.exe |
+
+Haqiqiy sinaldi: majburiy o'ldirish (baytlar), lokal server uzilishi, ⏸ -> yopish -> ochish -> ▶, qayta ishga
+tushirish (yangi jarayon), YouTube 10 qo'shiq yopib-ochish, 3 qo'shiqda LUFS, yig'ma selftest, 1.0 ustidan o'rnatish,
+autostart yozuvi va uninstall, ochilish vaqti, --minimized (IsIconic).
+Faqat testda: haqiqiy uyqu rejimi (wake() chaqiruvi), haqiqiy internet (Wi-Fi) uzilishi (lokal server bilan sinaldi),
+YouTube 429/"Sign in" cheklovi (sun'iy xatolar bilan), bildirishnomaning ekranda ko'rinishi va bosilishi.
+8-band sinovlari yig'ilgan .exe da emas, `python main.py` da (o'sha kod) o'tkazildi.
+
+Qo'lda tekshirish uchun: README va yakuniy javobdagi 10 qadam.
