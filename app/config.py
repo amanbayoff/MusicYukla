@@ -1,0 +1,93 @@
+"""Sozlamalar (JSON, %APPDATA%/MusicYukla/settings.json)."""
+from __future__ import annotations
+
+import json
+import os
+import threading
+
+from .paths import data_dir
+
+SETTINGS_VERSION = 2
+
+
+def auto_parallel(cpu_count: int | None = None) -> int:
+    """Standart parallel yuklashlar soni: mantiqiy yadrolar / 2, 2..6 oralig'ida.
+    Yuklash asosan tarmoq (YouTube har oqimni sekinlashtiradi) + bir oqimli MP3 kodlash: har ish ~1 yadro."""
+    n = cpu_count if cpu_count is not None else (os.cpu_count() or 4)
+    return max(2, min(6, n // 2))
+
+
+DEFAULTS = {
+    "download_dir": "",          # bo'sh bo'lsa: Music/MusicYukla
+    "language": "uz",            # uz | ru
+    "theme": "system",           # system | dark | light
+    "quality": 320,              # kbps
+    "parallel": auto_parallel(),
+    "settings_version": SETTINGS_VERSION,
+    "zip_default": False,
+    "numbering_default": False,
+    "hide_versions_default": False,
+    "translit_filenames": False,  # kirill -> lotin (eski magnitolalar uchun)
+    "max_name_len": 100,
+    "first_run_done": False,
+    "check_ytdlp_on_start": True,  # avtomatik jim tekshirish (har 24 soatda, ilova ochiq bo'lsa ham)
+    "ytdlp_last_check": 0.0,
+    "home_country": "UZ",
+    "home_top": 50,
+    "volume": 80,
+    "cookies_browser": "",        # "", firefox, edge, chrome
+    "fmt_mode": "video",          # video | audio | original
+    "fmt_height": 0,              # 0 = eng yaxshi
+    "fmt_container": "mp4",
+    "fmt_afmt": "mp3",
+    "fmt_kbps": 320,
+    "yt_chip": 0,
+}
+
+
+class Settings:
+    def __init__(self, path: str | None = None):
+        self.path = path or os.path.join(data_dir(), "settings.json")
+        self._lock = threading.Lock()
+        self._data = dict(DEFAULTS)
+        self.load()
+
+    def load(self) -> None:
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                stored = json.load(f)
+            if isinstance(stored, dict):
+                for k, v in stored.items():
+                    if k in DEFAULTS and type(v) is type(DEFAULTS[k]):
+                        self._data[k] = v
+                # 1.0.0 sozlama fayli hamma kalitlarni yozardi: u yerdagi "parallel": 3 eski standart qiymat,
+                # foydalanuvchi tanlovi emas -> yangi (kompyuterga mos) standart qo'llanadi
+                if "settings_version" not in stored and stored.get("parallel") == 3:
+                    self._data["parallel"] = DEFAULTS["parallel"]
+        except (OSError, ValueError):
+            pass
+        self._data["settings_version"] = SETTINGS_VERSION
+        self._data["parallel"] = max(1, min(8, int(self._data["parallel"])))
+        if self._data["quality"] not in (128, 192, 256, 320):
+            self._data["quality"] = 320
+        if self._data["language"] not in ("uz", "ru"):
+            self._data["language"] = "uz"
+        if self._data["theme"] not in ("system", "dark", "light"):
+            self._data["theme"] = "system"
+
+    def save(self) -> None:
+        with self._lock:
+            tmp = self.path + ".tmp"
+            try:
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(self._data, f, ensure_ascii=False, indent=2)
+                os.replace(tmp, self.path)
+            except OSError:
+                pass
+
+    def get(self, key: str):
+        return self._data.get(key, DEFAULTS.get(key))
+
+    def set(self, key: str, value) -> None:
+        self._data[key] = value
+        self.save()

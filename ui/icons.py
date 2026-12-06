@@ -1,0 +1,190 @@
+"""Vektor ikonlar (QPainter bilan chiziladi, rangni mavzuga moslab)."""
+from __future__ import annotations
+
+import math
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+
+_cache: dict[tuple, QIcon] = {}
+
+
+def _stroke(p: QPainter, color: QColor, w: float = 2.0):
+    pen = QPen(color, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+
+
+def _fill(p: QPainter, color: QColor):
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(color)
+
+
+def draw(p: QPainter, name: str, color: QColor):
+    """24x24 koordinatalarda chizadi."""
+    if name == "home":
+        _stroke(p, color)
+        path = QPainterPath(QPointF(3.5, 10.5))
+        for x, y in ((12, 3.5), (20.5, 10.5), (20.5, 20.5), (14.5, 20.5), (14.5, 14.5),
+                     (9.5, 14.5), (9.5, 20.5), (3.5, 20.5)):
+            path.lineTo(x, y)
+        path.closeSubpath()
+        p.drawPath(path)
+    elif name == "search":
+        _stroke(p, color, 2.2)
+        p.drawEllipse(QPointF(10.5, 10.5), 6.5, 6.5)
+        p.drawLine(QPointF(15.5, 15.5), QPointF(20.5, 20.5))
+    elif name == "download":
+        _stroke(p, color, 2.2)
+        p.drawLine(QPointF(12, 3.5), QPointF(12, 15))
+        p.drawPolyline([QPointF(6.5, 9.5), QPointF(12, 15), QPointF(17.5, 9.5)])
+        p.drawLine(QPointF(4.5, 20), QPointF(19.5, 20))
+    elif name == "settings":
+        _stroke(p, color, 2.0)
+        p.drawEllipse(QPointF(12, 12), 3, 3)
+        p.drawEllipse(QPointF(12, 12), 7, 7)
+        _stroke(p, color, 2.8)
+        for i in range(8):
+            a = i * math.pi / 4
+            p.drawLine(QPointF(12 + 7.6 * math.cos(a), 12 + 7.6 * math.sin(a)),
+                       QPointF(12 + 9.6 * math.cos(a), 12 + 9.6 * math.sin(a)))
+    elif name == "play":
+        _fill(p, color)
+        path = QPainterPath(QPointF(7, 4))
+        path.lineTo(19.5, 12)
+        path.lineTo(7, 20)
+        path.closeSubpath()
+        p.drawPath(path)
+    elif name == "pause":
+        _fill(p, color)
+        p.drawRoundedRect(QRectF(6, 4.5, 4, 15), 1, 1)
+        p.drawRoundedRect(QRectF(14, 4.5, 4, 15), 1, 1)
+    elif name in ("next", "prev"):
+        _fill(p, color)
+        p.save()
+        if name == "prev":
+            p.translate(24, 0)
+            p.scale(-1, 1)
+        path = QPainterPath(QPointF(5, 4.5))
+        path.lineTo(15.5, 12)
+        path.lineTo(5, 19.5)
+        path.closeSubpath()
+        p.drawPath(path)
+        p.drawRoundedRect(QRectF(16.5, 4.5, 2.8, 15), 1, 1)
+        p.restore()
+    elif name == "more":
+        _fill(p, color)
+        for y in (5, 12, 19):
+            p.drawEllipse(QPointF(12, y), 2, 2)
+    elif name == "check":
+        _stroke(p, color, 2.6)
+        p.drawPolyline([QPointF(5, 12.5), QPointF(10, 17.5), QPointF(19.5, 7)])
+    elif name == "sun":
+        _stroke(p, color, 2.0)
+        p.drawEllipse(QPointF(12, 12), 4.2, 4.2)
+        for i in range(8):
+            a = i * math.pi / 4
+            p.drawLine(QPointF(12 + 7 * math.cos(a), 12 + 7 * math.sin(a)),
+                       QPointF(12 + 9.5 * math.cos(a), 12 + 9.5 * math.sin(a)))
+    elif name == "moon":
+        _fill(p, color)
+        outer = QPainterPath()
+        outer.addEllipse(QPointF(12, 12), 8.5, 8.5)
+        cut = QPainterPath()
+        cut.addEllipse(QPointF(16.5, 8), 7.5, 7.5)
+        p.drawPath(outer.subtracted(cut))
+    elif name == "folder":
+        _stroke(p, color, 2.0)
+        path = QPainterPath(QPointF(3.5, 6.5))
+        for x, y in ((9.5, 6.5), (11.5, 8.5), (20.5, 8.5), (20.5, 19), (3.5, 19)):
+            path.lineTo(x, y)
+        path.closeSubpath()
+        p.drawPath(path)
+    elif name == "back":
+        _stroke(p, color, 2.2)
+        p.drawLine(QPointF(19.5, 12), QPointF(5, 12))
+        p.drawPolyline([QPointF(11, 5.5), QPointF(4.5, 12), QPointF(11, 18.5)])
+    elif name == "close":
+        _stroke(p, color, 2.2)
+        p.drawLine(QPointF(6, 6), QPointF(18, 18))
+        p.drawLine(QPointF(18, 6), QPointF(6, 18))
+    elif name in ("up", "down"):
+        _stroke(p, color, 2.6)
+        if name == "down":
+            p.drawPolyline([QPointF(5.5, 9), QPointF(12, 15.5), QPointF(18.5, 9)])
+        else:
+            p.drawPolyline([QPointF(5.5, 15), QPointF(12, 8.5), QPointF(18.5, 15)])
+    elif name in ("left", "right"):
+        _stroke(p, color, 2.4)
+        if name == "left":
+            p.drawPolyline([QPointF(14.5, 5.5), QPointF(8, 12), QPointF(14.5, 18.5)])
+        else:
+            p.drawPolyline([QPointF(9.5, 5.5), QPointF(16, 12), QPointF(9.5, 18.5)])
+    elif name == "volume":
+        _fill(p, color)
+        path = QPainterPath(QPointF(3.5, 9))
+        for x, y in ((7.5, 9), (12.5, 4.5), (12.5, 19.5), (7.5, 15), (3.5, 15)):
+            path.lineTo(x, y)
+        path.closeSubpath()
+        p.drawPath(path)
+        _stroke(p, color, 2.0)
+        p.drawArc(QRectF(10, 7, 8, 10), -60 * 16, 120 * 16)
+        p.drawArc(QRectF(10, 3.5, 11.5, 17), -60 * 16, 120 * 16)
+    elif name == "youtube":
+        _stroke(p, color, 2.0)
+        p.drawRoundedRect(QRectF(2.5, 5.5, 19, 13), 4, 4)
+        _fill(p, color)
+        path = QPainterPath(QPointF(10, 9))
+        path.lineTo(15, 12)
+        path.lineTo(10, 15)
+        path.closeSubpath()
+        p.drawPath(path)
+    elif name == "link":
+        _stroke(p, color, 2.2)
+        p.save()
+        p.translate(12, 12)
+        p.rotate(-45)
+        p.drawRoundedRect(QRectF(-10, -3.5, 10, 7), 3.5, 3.5)
+        p.drawRoundedRect(QRectF(0, -3.5, 10, 7), 3.5, 3.5)
+        p.restore()
+    elif name == "fullscreen":
+        _stroke(p, color, 2.2)
+        for pts in (((4, 9), (4, 4), (9, 4)), ((15, 4), (20, 4), (20, 9)),
+                    ((20, 15), (20, 20), (15, 20)), ((9, 20), (4, 20), (4, 15))):
+            p.drawPolyline([QPointF(*pt) for pt in pts])
+    elif name == "copy":
+        _stroke(p, color, 2.0)
+        p.drawRoundedRect(QRectF(8, 8, 12, 12), 2, 2)
+        p.drawPolyline([QPointF(16, 5), QPointF(16, 4), QPointF(4, 4), QPointF(4, 16), QPointF(5, 16)])
+    elif name == "logo":
+        _fill(p, QColor("#ff0033"))
+        p.drawEllipse(QPointF(12, 12), 11, 11)
+        _stroke(p, QColor("white"), 1.6)
+        p.drawEllipse(QPointF(12, 12), 6.5, 6.5)
+        _fill(p, QColor("white"))
+        path = QPainterPath(QPointF(10, 9))
+        path.lineTo(15, 12)
+        path.lineTo(10, 15)
+        path.closeSubpath()
+        p.drawPath(path)
+
+
+def pixmap(name: str, color: str | QColor, size: int = 24, dpr: float = 2.0) -> QPixmap:
+    pm = QPixmap(int(size * dpr), int(size * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.scale(size / 24.0, size / 24.0)
+    draw(p, name, QColor(color))
+    p.end()
+    return pm
+
+
+def icon(name: str, color: str | QColor, size: int = 24) -> QIcon:
+    key = (name, QColor(color).name(QColor.NameFormat.HexArgb), size)
+    ic = _cache.get(key)
+    if ic is None:
+        ic = QIcon(pixmap(name, color, size))
+        _cache[key] = ic
+    return ic

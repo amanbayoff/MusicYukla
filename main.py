@@ -1,0 +1,239 @@
+"""MusicYukla — artistning barcha qo'shiqlarini MP3 qilib yuklash (YouTube Music)."""
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+
+def _setup_logging():
+    """Oynali .exe da stdout/stderr yo'q: kutubxonalar print qilsa yiqilmasin; xatolar logga yozilsin."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    import traceback
+    from app.paths import data_dir
+
+    log = os.path.join(data_dir(), "error.log")
+
+    def hook(tp, val, tb):
+        try:
+            if os.path.isfile(log) and os.path.getsize(log) > 1_000_000:
+                os.remove(log)
+            with open(log, "a", encoding="utf-8") as f:
+                f.write("".join(traceback.format_exception(tp, val, tb)) + "\n")
+        except OSError:
+            pass
+        sys.__stderr__ and traceback.print_exception(tp, val, tb)
+
+    sys.excepthook = hook
+
+
+def main() -> int:
+    _setup_logging()
+    # yangilangan yt-dlp bo'lsa, ichki versiyadan oldin ulanadi (import qilishdan oldin!)
+    from app.paths import setup_ytdlp_path
+    ytdlp_source = setup_ytdlp_path()
+
+    if "--selftest" in sys.argv:
+        return selftest(ytdlp_source)
+
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtWidgets import QApplication
+
+    from app.config import Settings
+    from app.downloader import DownloadManager
+    from app.history import History
+    from app.i18n import set_language, t
+    from app.ytm import YTM
+    from ui.theme import ThemeManager, app_font
+
+    QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    app = QApplication(sys.argv)
+    app.setApplicationName("MusicYukla")
+    app.setStyle("Fusion")
+    app.setFont(app_font())
+
+    class Ctx:
+        pass
+
+    ctx = Ctx()
+    ctx.settings = Settings()
+    set_language(ctx.settings.get("language"))
+    ctx.history = History()
+    from app import downloader
+    downloader.COOKIES_BROWSER = ctx.settings.get("cookies_browser")
+    ctx.manager = DownloadManager(ctx.settings, ctx.history)
+    ctx.ytm = YTM()
+    ctx.theme = ThemeManager(app, ctx.settings)
+    ctx.ytdlp_source = ytdlp_source
+    ctx.window = None
+
+    from ui.main_window import SETTINGS, MainWindow
+
+    def build(page=None):
+        old = ctx.window
+        set_language(ctx.settings.get("language"))
+        win = MainWindow(ctx)
+        if old is not None:
+            win.setGeometry(old.geometry())
+            if old.isMaximized():
+                win.showMaximized()
+            else:
+                win.show()
+            old._force_close = True
+            old.player.stop()
+            old.close()
+            old.deleteLater()
+        else:
+            win.show()
+        if page is not None:
+            win.show_page(page)
+        ctx.window = win
+        return win
+
+    ctx.rebuild_window = lambda: QTimer.singleShot(0, lambda: build(SETTINGS))
+    build()
+
+    ctx.ytdlp_pending = ""      # yangi yt-dlp yuklangan, qayta ishga tushirish kutilmoqda
+    ctx.ytdlp_offered = False   # "yangilang" taklifi shu sessiyada ko'rsatildimi
+    ctx.ytdlp_updating = False
+
+    def restart():
+        """Ilovani yangidan ochadi (yangilangan yt-dlp faqat ishga tushishda ulanadi)."""
+        from PySide6.QtCore import QProcess
+        if getattr(sys, "frozen", False):
+            prog, args = sys.executable, []
+        else:
+            prog, args = sys.executable, [os.path.abspath(sys.argv[0])]
+        args += [a for a in sys.argv[1:] if a != "--selftest"]
+        ok = QProcess.startDetached(prog, args)
+        if isinstance(ok, tuple):
+            ok = ok[0]
+        if ok:
+            ctx.window._force_close = True
+            ctx.window.close()
+            app.quit()
+
+    ctx.restart = restart
+
+    def auto_check():
+        """Har 24 soatda jim tekshirish (ilova ochiq turganida ham)."""
+        s = ctx.settings
+        if not s.get("check_ytdlp_on_start") or ctx.ytdlp_pending:
+            return
+        if time.time() - float(s.get("ytdlp_last_check") or 0) >= CHECK_INTERVAL:
+            ctx.window.settings_page.update_ytdlp(silent=True)
+
+    def first_run():
+        s = ctx.settings
+        if not s.get("first_run_done"):
+            s.set("first_run_done", True)
+            from ui.widgets import ask
+            if ask(ctx.window, t("first_run_title"), t("first_run_q")):
+                ctx.window.settings_page.update_ytdlp(silent=False)
+        else:
+            auto_check()
+
+    if not os.environ.get("MUSICYUKLA_NO_FIRSTRUN"):
+        QTimer.singleShot(800, first_run)
+        ctx.check_timer = QTimer()
+        ctx.check_timer.setInterval(3600 * 1000)  # har soatda: 24 soat o'tganmi?
+        ctx.check_timer.timeout.connect(auto_check)
+        ctx.check_timer.start()
+    return app.exec()
+
+
+CHECK_INTERVAL = 24 * 3600
+
+
+def selftest(ytdlp_source: str) -> int:
+    """.exe ichidagi hamma narsa joyidaligini tekshiradi (internetsiz). Natija: selftest.txt"""
+    import subprocess
+    import tempfile
+    import traceback
+    lines, ok = [], True
+    try:
+        import yt_dlp
+        import ytmusicapi
+        from ytmusicapi import YTMusic
+        from PySide6 import QtMultimedia  # noqa: F401
+        from app.paths import find_tool, subprocess_flags
+        YTMusic(language="ru")  # tarjima fayllari .exe ichida bormi
+        lines.append(f"yt-dlp {yt_dlp.version.__version__} ({ytdlp_source})")
+        lines.append(f"ytmusicapi {ytmusicapi.__version__}")
+        try:
+            import yt_dlp_ejs  # noqa: F401
+            lines.append("yt-dlp-ejs: ok")
+        except Exception:
+            lines.append("yt-dlp-ejs: YO'Q")
+        ff, deno = find_tool("ffmpeg"), find_tool("deno")
+        lines.append(f"ffmpeg: {ff}")
+        lines.append(f"deno: {deno}")
+        if not ff:
+            ok = False
+        else:
+            out = os.path.join(tempfile.mkdtemp(), "t.mp3")
+            subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=duration=1",
+                            "-c:a", "libmp3lame", "-b:a", "320k", out], check=True,
+                           creationflags=subprocess_flags())
+            lines.append(f"mp3 test: {os.path.getsize(out)} bayt")
+            vid_ok, vid_msg = _selftest_video(ff, os.path.dirname(out))
+            lines.append(vid_msg)
+            ok = ok and vid_ok
+    except Exception:
+        ok = False
+        lines.append(traceback.format_exc())
+    lines.append("NATIJA: OK" if ok else "NATIJA: XATO")
+    text = "\n".join(lines)
+    print(text)
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "selftest.txt"), "w",
+                  encoding="utf-8") as f:
+            f.write(text)
+    except OSError:
+        pass
+    return 0 if ok else 1
+
+
+def _selftest_video(ff: str, workdir: str) -> tuple[bool, str]:
+    """QtMultimedia (ichki FFmpeg) H.264 videoni dekodlay oladimi va GPU (d3d11va/dxva2) ishlatiladimi."""
+    import subprocess
+    import time
+    from app.paths import subprocess_flags
+    from PySide6.QtCore import QLoggingCategory, QUrl, qInstallMessageHandler
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
+
+    clip = os.path.join(workdir, "v.mp4")
+    subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=30:duration=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", clip], check=True, creationflags=subprocess_flags())
+    hw = []
+
+    def handler(_mode, _ctx, msg):
+        if "Selected format" in msg or "Using above hw context" in msg:
+            hw.append(msg.strip())
+
+    QLoggingCategory.setFilterRules("qt.multimedia.ffmpeg.hwaccel.debug=true")
+    qInstallMessageHandler(handler)
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+    sink, player = QVideoSink(), QMediaPlayer()
+    frames = []
+    sink.videoFrameChanged.connect(lambda f: frames.append(1))
+    player.setVideoSink(sink)
+    player.setSource(QUrl.fromLocalFile(clip))
+    player.play()
+    end = time.time() + 10
+    while time.time() < end and len(frames) < 10 and not player.error().value:
+        app.processEvents()
+        time.sleep(0.01)
+    player.stop()
+    qInstallMessageHandler(None)
+    gpu = next((m.split("format", 1)[1].strip() for m in hw if "Selected format" in m), "yo'q (CPU)")
+    err = player.errorString()
+    return len(frames) >= 10, f"video test: {len(frames)} kadr, GPU dekodlash: {gpu}" + (f", xato: {err}" if err else "")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,362 @@
+"""Sahifalar: Bosh (Top), Qidiruv, Artist."""
+from __future__ import annotations
+
+import datetime
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget)
+
+from app.errors import friendly
+from app.i18n import t
+
+from .async_util import run_async
+from .carousel import Carousel
+from .images import ImageLoader
+from .track_list import ActionBar, TrackPanel
+from .widgets import button, draw_image, label
+
+
+class ScrollPage(QWidget):
+    """Butun sahifa aylanadi; pastda doimiy ActionBar."""
+
+    def __init__(self, ctx, with_actions: bool = True, parent=None):
+        super().__init__(parent)
+        self.ctx = ctx
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.body = QWidget()
+        self.body.setObjectName("ScrollBody")
+        self.lay = QVBoxLayout(self.body)
+        self.lay.setContentsMargins(36, 18, 36, 28)
+        self.lay.setSpacing(18)
+        self.scroll.setWidget(self.body)
+        self.scroll.verticalScrollBar().setSingleStep(40)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self.scroll, 1)
+        self.actions = None
+        if with_actions:
+            self.actions = ActionBar(ctx.settings)
+            outer.addWidget(self.actions)
+
+    def make_panel(self, show_filter=True) -> TrackPanel:
+        panel = TrackPanel(self.ctx, self.ctx.settings, show_filter=show_filter)
+        panel.play_requested.connect(self.ctx.play)
+        panel.artist_requested.connect(self.ctx.open_artist)
+        if self.actions:
+            self.actions.attach(panel)
+        return panel
+
+    def status_row(self):
+        """Yuklanish/xato holati uchun qator: matn + 'qayta urinish'."""
+        self.status = label("", "Muted", wrap=True)
+        self.btn_retry = button(t("retry"))
+        self.btn_retry.hide()
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.status, 1)
+        row.addWidget(self.btn_retry)
+        return row
+
+    def show_loading(self, text: str | None = None):
+        self.status.setObjectName("Muted")
+        self.status.setStyleSheet("")
+        self.status.setText(text or t("loading"))
+        self.status.show()
+        self.btn_retry.hide()
+
+    def show_error(self, msg: str):
+        self.status.setText("⚠ " + msg)
+        self.status.setStyleSheet("color: #ff5c5c;")
+        self.status.show()
+        self.btn_retry.show()
+
+    def hide_status(self):
+        self.status.hide()
+        self.btn_retry.hide()
+
+
+# ====================================================================== Bosh sahifa
+class HomePage(ScrollPage):
+    def __init__(self, ctx, parent=None):
+        super().__init__(ctx, parent=parent)
+        self._req = 0
+        self.country = ctx.settings.get("home_country")
+        self.top = int(ctx.settings.get("home_top"))
+
+        chips = QHBoxLayout()
+        chips.setSpacing(10)
+        self.cgroup = QButtonGroup(self)
+        for code in ("UZ", "KZ", "RU"):
+            b = button(t(f"country_{code}"), "Chip")
+            b.setCheckable(True)
+            b.setChecked(code == self.country)
+            b.setProperty("code", code)
+            self.cgroup.addButton(b)
+            chips.addWidget(b)
+        chips.addStretch(1)
+        self.tgroup = QButtonGroup(self)
+        for n in (10, 50):
+            b = button(f"Top {n}", "Chip")
+            b.setCheckable(True)
+            b.setChecked(n == self.top)
+            b.setProperty("n", n)
+            self.tgroup.addButton(b)
+            chips.addWidget(b)
+        self.lay.addLayout(chips)
+
+        self.h1 = label(t("top_songs"), "H1")
+        self.src = label("", "Muted")
+        head = QVBoxLayout()
+        head.setSpacing(2)
+        head.addWidget(self.h1)
+        head.addWidget(self.src)
+        self.lay.addLayout(head)
+        self.lay.addLayout(self.status_row())
+
+        self.artists = Carousel(t("top_artists"), round_=True)
+        self.artists.item_clicked.connect(lambda d: ctx.open_artist(d["browseId"], d.get("name", "")))
+        self.artists.hide()
+        self.lay.addWidget(self.artists)
+        self.panel = self.make_panel()
+        self.lay.addWidget(self.panel)
+        self.lay.addStretch(1)
+        if self.actions:
+            self.actions.download.connect(self._download)
+
+        self.cgroup.buttonClicked.connect(self._country)
+        self.tgroup.buttonClicked.connect(self._top)
+        self.btn_retry.clicked.connect(self.load)
+
+    def _country(self, b):
+        self.country = b.property("code")
+        self.ctx.settings.set("home_country", self.country)
+        self.load()
+
+    def _top(self, b):
+        self.top = int(b.property("n"))
+        self.ctx.settings.set("home_top", self.top)
+        self.load()
+
+    def load(self):
+        self._req += 1
+        req = self._req
+        self.show_loading()
+        self.h1.setText(f"{t('top_songs')} · {t('country_' + self.country)}")
+        self.src.setText("")
+        self.panel.set_tracks([])
+        run_async(self.ctx.ytm.charts, self.country, self.top,
+                  on_done=lambda r, q=req: self._loaded(q, r),
+                  on_error=lambda e, q=req: self._failed(q, e))
+
+    def _loaded(self, req, res):
+        if req != self._req:
+            return
+        self.hide_status()
+        for tr in res["tracks"]:
+            tr.checked = False
+        self.panel.set_tracks(res["tracks"][: self.top])
+        method = t("method_charts") if res["method"] == "charts" else t("method_search")
+        self.src.setText(t("source", src=f"{res['source']} ({method})"))
+        self.artists.set_items(res.get("artists") or [])
+
+    def _failed(self, req, err):
+        if req != self._req:
+            return
+        self.show_error(friendly(err))
+
+    def _download(self, tracks, zip_, num, force):
+        name = f"Top {self.top} {t('country_' + self.country)} {datetime.date.today():%Y-%m-%d}"
+        self.ctx.download(tracks, name, zip_, num, force)
+
+
+# ====================================================================== Qidiruv
+class SearchPage(ScrollPage):
+    def __init__(self, ctx, parent=None):
+        super().__init__(ctx, parent=parent)
+        self._req = 0
+        self.query = ""
+        self.h1 = label(t("nav_search"), "H1")
+        self.lay.addWidget(self.h1)
+        self.lay.addLayout(self.status_row())
+        self.status.setText(t("search_hint"))
+        self.artists = Carousel(t("artists"), round_=True)
+        self.artists.item_clicked.connect(lambda d: ctx.open_artist(d["browseId"], d.get("name", "")))
+        self.artists.hide()
+        self.lay.addWidget(self.artists)
+        self.songs_h = label(t("songs"), "H2")
+        self.songs_h.hide()
+        self.lay.addWidget(self.songs_h)
+        self.panel = self.make_panel()
+        self.lay.addWidget(self.panel)
+        self.lay.addStretch(1)
+        self.actions.download.connect(
+            lambda tr, z, n, f: ctx.download(tr, self.query or t("nav_search"), z, n, f))
+        self.btn_retry.clicked.connect(lambda: self.search(self.query))
+
+    def search(self, query: str):
+        query = (query or "").strip()
+        if not query:
+            return
+        self.query = query
+        self._req += 1
+        req = self._req
+        self.h1.setText(f"“{query}”")
+        self.show_loading(t("searching"))
+        run_async(self.ctx.ytm.search, query,
+                  on_done=lambda r, q=req: self._loaded(q, r),
+                  on_error=lambda e, q=req: self._failed(q, e))
+
+    def _loaded(self, req, res):
+        if req != self._req:
+            return
+        arts, tracks = res["artists"], res["tracks"]
+        if not arts and not tracks:
+            self.show_loading(t("nothing_found"))
+        else:
+            self.hide_status()
+        self.artists.set_items(arts)
+        self.songs_h.setVisible(bool(tracks))
+        self.panel.set_tracks(tracks)
+        self.scroll.verticalScrollBar().setValue(0)
+
+    def _failed(self, req, err):
+        if req != self._req:
+            return
+        self.show_error(friendly(err))
+
+
+# ====================================================================== Artist
+class ArtistHeader(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.url = ""
+        self.setFixedSize(168, 168)
+        ImageLoader.instance().loaded.connect(self._loaded)
+
+    def set_url(self, url):
+        self.url = url
+        self.update()
+
+    def _loaded(self, u):
+        if u == self.url:
+            self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        draw_image(p, QRectF(0, 0, 168, 168), ImageLoader.instance().get(self.url), circle=True,
+                   placeholder="☺")
+
+
+class ArtistPage(ScrollPage):
+    def __init__(self, ctx, parent=None):
+        super().__init__(ctx, parent=parent)
+        self._req = 0
+        self.browse_id = ""
+        self.name = ""
+        self.btn_back = button(t("back"), "Link", "back")
+        self.btn_back.clicked.connect(ctx.go_back)
+        self.lay.addWidget(self.btn_back, 0, Qt.AlignmentFlag.AlignLeft)
+
+        self.photo = ArtistHeader()
+        self.h1 = label("", "H1")
+        self.sub = label("", "Muted")
+        self.btn_dl_all = button(t("dl_all"), "Primary", "download")
+        self.btn_dl_all.clicked.connect(lambda: self.actions._all())
+        info = QVBoxLayout()
+        info.setSpacing(6)
+        info.addStretch(1)
+        info.addWidget(self.h1)
+        info.addWidget(self.sub)
+        info.addSpacing(10)
+        info.addWidget(self.btn_dl_all, 0, Qt.AlignmentFlag.AlignLeft)
+        info.addStretch(1)
+        head = QHBoxLayout()
+        head.setSpacing(28)
+        head.addWidget(self.photo)
+        head.addLayout(info, 1)
+        self.lay.addLayout(head)
+        self.lay.addLayout(self.status_row())
+
+        self.albums = Carousel(t("albums_singles"))
+        self.albums.item_clicked.connect(self._album_clicked)
+        self.albums.hide()
+        self.lay.addWidget(self.albums)
+        songs_head = QHBoxLayout()
+        self.songs_h = label(t("all_songs"), "H2")
+        self.btn_alb_clear = button("", "Chip")
+        self.btn_alb_clear.hide()
+        self.btn_alb_clear.clicked.connect(lambda: self._set_album(""))
+        songs_head.addWidget(self.songs_h)
+        songs_head.addSpacing(12)
+        songs_head.addWidget(self.btn_alb_clear)
+        songs_head.addStretch(1)
+        self.lay.addLayout(songs_head)
+        self.panel = self.make_panel()
+        self.lay.addWidget(self.panel)
+        self.lay.addStretch(1)
+        self.actions.download.connect(lambda tr, z, n, f: ctx.download(tr, self.name, z, n, f))
+        self.btn_retry.clicked.connect(lambda: self.open(self.browse_id, self.name))
+
+    def open(self, browse_id: str, name: str = ""):
+        self.browse_id, self.name = browse_id, name
+        self._req += 1
+        req = self._req
+        self.h1.setText(name or "…")
+        self.sub.setText("")
+        self.photo.set_url("")
+        self.albums.set_items([])
+        self._set_album("")
+        self.panel.set_tracks([])
+        self.btn_dl_all.setEnabled(False)
+        self.show_loading()
+        self.scroll.verticalScrollBar().setValue(0)
+        run_async(self.ctx.ytm.artist, browse_id,
+                  on_done=lambda r, q=req: self._loaded(q, r),
+                  on_error=lambda e, q=req: self._failed(q, e),
+                  on_progress=lambda msg, q=req: self._progress(q, msg))
+
+    def _progress(self, req, msg):
+        if req == self._req:
+            self.show_loading(msg)
+
+    def _loaded(self, req, res):
+        if req != self._req:
+            return
+        self.hide_status()
+        self.name = res["name"] or self.name
+        self.h1.setText(self.name)
+        tracks = res["tracks"]
+        parts = []
+        if res.get("subscribers"):
+            parts.append(t("subscribers", n=res["subscribers"]))
+        parts.append(t("songs_count", n=len(tracks)))
+        dups = res.get("raw_count", len(tracks)) - len(tracks)
+        if dups > 0:
+            parts.append(t("dups_removed", n=dups))
+        self.sub.setText(" • ".join(parts))
+        self.photo.set_url(res.get("thumb", ""))
+        albums = [dict(a, subtitle=" • ".join(x for x in (a.get("type"), a.get("year")) if x))
+                  for a in res.get("albums", [])]
+        self.albums.set_items(albums)
+        self.panel.set_tracks(tracks)
+        self.btn_dl_all.setEnabled(bool(tracks))
+
+    def _failed(self, req, err):
+        if req != self._req:
+            return
+        self.show_error(friendly(err))
+
+    def _album_clicked(self, d):
+        bid = d.get("browseId", "")
+        self._set_album("" if self.panel.model.album_filter == bid else bid, d.get("title", ""))
+
+    def _set_album(self, bid: str, title: str = ""):
+        self.panel.model.set_album_filter(bid)
+        self.albums.set_selected(bid)
+        self.btn_alb_clear.setVisible(bool(bid))
+        if bid:
+            self.btn_alb_clear.setText(t("album_filter", name=title))

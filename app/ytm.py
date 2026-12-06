@@ -1,0 +1,269 @@
+"""YouTube Music bilan ishlash (ytmusicapi): qidiruv, artist, chartlar."""
+from __future__ import annotations
+
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+from .errors import UserError
+from .i18n import t
+from .models import Track, dedupe, track_from_item
+from .textutil import cyr_to_lat, has_cyrillic, has_latin, lat_to_cyr
+
+COUNTRIES = {"UZ": "Uzbekistan", "KZ": "Kazakhstan", "RU": "Russia"}
+_FALLBACK_QUERIES = {
+    "UZ": ["Top 50 Uzbekistan", "Uzbekistan Top 100", "O'zbekiston top qo'shiqlar", "Узбекистан топ"],
+    "KZ": ["Top 50 Kazakhstan", "Kazakhstan Top 100", "Казахстан топ 50", "Қазақстан топ"],
+    "RU": ["Top 50 Russia", "Россия топ 100", "Russia Top 100"],
+}
+
+
+class YTM:
+    """Har bir thread uchun alohida YTMusic obyekti (requests.Session thread-safe emas)."""
+
+    def __init__(self, factory=None):
+        self._local = threading.local()
+        self._factory = factory
+        self._chart_cache: dict[tuple, tuple[float, dict]] = {}
+
+    def api(self):
+        inst = getattr(self._local, "inst", None)
+        if inst is None:
+            if self._factory:
+                inst = self._factory()
+            else:
+                from ytmusicapi import YTMusic
+                inst = YTMusic(language="en")
+            self._local.inst = inst
+        return inst
+
+    # ------------------------------------------------------------ qidiruv
+    def search(self, query: str) -> dict:
+        query = (query or "").strip()
+        if not query:
+            return {"artists": [], "tracks": []}
+        alt = None
+        if has_cyrillic(query) and not has_latin(query):
+            alt = cyr_to_lat(query)
+        elif has_latin(query) and not has_cyrillic(query):
+            alt = lat_to_cyr(query)
+
+        jobs = [("artists", query, 10), ("songs", query, 40), ("videos", query, 20)]
+        if alt and alt.lower() != query.lower():
+            jobs += [("artists", alt, 6), ("songs", alt, 20)]
+
+        def run(job):
+            flt, q, lim = job
+            return flt, self.api().search(q, filter=flt, limit=lim)
+
+        with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
+            futures = [ex.submit(run, j) for j in jobs]
+            results, errors = [], []
+            for f in futures:
+                try:
+                    results.append(f.result())
+                except Exception as e:  # bitta so'rov xatosi hammasini buzmasin
+                    errors.append(e)
+        if errors and not results:
+            raise errors[0]
+
+        artists, seen = [], set()
+        tracks = []
+        for flt, items in results:
+            for it in items or []:
+                if flt == "artists":
+                    bid = it.get("browseId")
+                    name = it.get("artist") or it.get("title") or ""
+                    if bid and bid not in seen and name:
+                        seen.add(bid)
+                        thumbs = it.get("thumbnails") or []
+                        artists.append({
+                            "browseId": bid, "name": name,
+                            "subtitle": it.get("subscribers") or "",
+                            "thumb": thumbs[-1]["url"] if thumbs else "",
+                        })
+                else:
+                    tr = track_from_item(it, source=flt)
+                    if tr:
+                        tracks.append(tr)
+        # artistlar: so'rovga aniqroq moslari oldinga
+        ql = cyr_to_lat(query).lower()
+        artists.sort(key=lambda a: 0 if cyr_to_lat(a["name"]).lower() == ql else 1)
+        return {"artists": artists, "tracks": dedupe(tracks)}
+
+    # ------------------------------------------------------------ artist
+    def artist(self, browse_id: str, progress=None) -> dict:
+        """Artistning barcha qo'shiqlari: Songs + albomlar + singllar + videolar, dublikatsiz."""
+        api = self.api()
+        art = api.get_artist(browse_id)
+        name = art.get("name") or ""
+        thumbs = art.get("thumbnails") or []
+        info = {
+            "browseId": browse_id, "name": name,
+            "subscribers": art.get("subscribers") or "",
+            "views": art.get("views") or "",
+            "thumb": thumbs[-1]["url"] if thumbs else "",
+            "albums": [],
+        }
+        tracks: list[Track] = []
+
+        def add(items, source, album=None):
+            for it in items or []:
+                tr = track_from_item(it, source=source, album=album,
+                                     fallback_artist=name, fallback_artist_id=browse_id)
+                if tr:
+                    tracks.append(tr)
+
+        # 1) Songs
+        songs = art.get("songs") or {}
+        if progress:
+            progress(t("load_songs"))
+        if songs.get("browseId"):
+            try:
+                pl = api.get_playlist(songs["browseId"], limit=None)
+                add(pl.get("tracks"), "song")
+            except Exception:
+                add(songs.get("results"), "song")
+        else:
+            add(songs.get("results"), "song")
+
+        # 2) Albomlar va singllar ro'yxati
+        releases = []
+        for kind in ("albums", "singles"):
+            sec = art.get(kind) or {}
+            items = sec.get("results") or []
+            if sec.get("browseId") and sec.get("params"):
+                try:
+                    items = api.get_artist_albums(sec["browseId"], sec["params"], limit=None) or items
+                except Exception:
+                    pass
+            for it in items:
+                if it.get("browseId"):
+                    releases.append((kind, it))
+        seen_alb = set()
+        releases = [r for r in releases if not (r[1]["browseId"] in seen_alb or seen_alb.add(r[1]["browseId"]))]
+
+        def fetch_album(rel):
+            kind, it = rel
+            alb = self.api().get_album(it["browseId"])
+            return kind, it, alb
+
+        done = 0
+        album_results = []
+        if releases:
+            with ThreadPoolExecutor(max_workers=6) as ex:
+                for fut in [ex.submit(fetch_album, r) for r in releases]:
+                    try:
+                        album_results.append(fut.result())
+                    except Exception:
+                        pass
+                    done += 1
+                    if progress:
+                        progress(t("load_albums", n=done, total=len(releases)))
+        for kind, it, alb in album_results:
+            album_meta = {
+                "title": alb.get("title") or it.get("title") or "",
+                "browseId": it["browseId"],
+                "thumbnails": alb.get("thumbnails") or it.get("thumbnails"),
+            }
+            th = album_meta["thumbnails"] or []
+            info["albums"].append({
+                "browseId": it["browseId"], "title": album_meta["title"],
+                "year": alb.get("year") or it.get("year") or "",
+                "type": alb.get("type") or ("Single" if kind == "singles" else "Album"),
+                "thumb": th[-1]["url"] if th else "",
+            })
+            add(alb.get("tracks"), "single" if kind == "singles" else "album", album=album_meta)
+
+        # 3) Videolar (ko'p o'zbek artistlari qo'shiqni faqat klip qilib chiqaradi)
+        vids = art.get("videos") or {}
+        if progress:
+            progress(t("load_videos"))
+        if vids.get("browseId"):
+            try:
+                pl = api.get_playlist(vids["browseId"], limit=None)
+                add(pl.get("tracks"), "video")
+            except Exception:
+                add(vids.get("results"), "video")
+        else:
+            add(vids.get("results"), "video")
+        for tr in tracks:
+            if tr.source == "video":
+                tr.is_video = tr.is_video or not tr.album
+
+        # faqat shu artistga tegishlilari (boshqa artistning videolari aralashmasin)
+        def belongs(tr: Track) -> bool:
+            if browse_id in tr.artist_ids or tr.source in ("album", "single", "song"):
+                return True
+            low = name.lower()
+            return any(low in a.lower() or a.lower() in low for a in tr.artists) or low in tr.title.lower()
+
+        tracks = [tr for tr in tracks if belongs(tr)]
+        info["tracks"] = dedupe(tracks, title_only=True)
+        info["raw_count"] = len(tracks)
+        return info
+
+    # ------------------------------------------------------------ chartlar
+    def charts(self, country: str, top: int = 50) -> dict:
+        """Qaytaradi: {tracks, artists, source, method}. method: 'charts' yoki 'search'."""
+        ck = (country, top)
+        cached = self._chart_cache.get(ck)
+        if cached and time.time() - cached[0] < 1800:
+            return cached[1]
+        api = self.api()
+        result = None
+        chart_error = None
+        try:
+            ch = api.get_charts(country=country)
+            countries = ch.get("countries") or {}
+            options = countries.get("options") or []
+            selected = str((countries.get("selected") or {}).get("text") or "")
+            pls = ch.get("videos") or ch.get("daily") or ch.get("weekly") or []
+            is_global = selected.lower() in ("global", "весь мир", "worldwide") or "global" in str(
+                (pls[0].get("title") if pls else "")).lower()
+            if pls and (country in options if options else not is_global):
+                pl = api.get_playlist(pls[0]["playlistId"], limit=max(top, 50))
+                tracks = [tr for tr in (track_from_item(x, "chart") for x in pl.get("tracks") or []) if tr]
+                if len(tracks) >= 5:
+                    artists = []
+                    for a in ch.get("artists") or []:
+                        th = a.get("thumbnails") or []
+                        if a.get("browseId"):
+                            artists.append({"browseId": a["browseId"], "name": a.get("title") or "",
+                                            "subtitle": a.get("subscribers") or "",
+                                            "thumb": th[-1]["url"] if th else ""})
+                    result = {"tracks": dedupe(tracks)[:top], "artists": artists,
+                              "source": pls[0].get("title") or "YouTube Music Charts", "method": "charts"}
+        except Exception as e:
+            chart_error = e
+
+        if result is None:
+            result = self._charts_fallback(country, top)
+            if result is None:
+                if chart_error:
+                    raise chart_error
+                raise UserError(t("err_no_chart"))
+        self._chart_cache[ck] = (time.time(), result)
+        return result
+
+    def _charts_fallback(self, country: str, top: int):
+        api = self.api()
+        for q in _FALLBACK_QUERIES.get(country, []):
+            for flt in ("featured_playlists", "community_playlists"):
+                try:
+                    found = api.search(q, filter=flt, limit=5)
+                except Exception:
+                    continue
+                for pl in found[:3]:
+                    pid = pl.get("browseId") or pl.get("playlistId")
+                    if not pid:
+                        continue
+                    try:
+                        data = api.get_playlist(pid, limit=max(top, 50))
+                    except Exception:
+                        continue
+                    tracks = [tr for tr in (track_from_item(x, "chart") for x in data.get("tracks") or []) if tr]
+                    if len(tracks) >= 10:
+                        return {"tracks": dedupe(tracks)[:top], "artists": [],
+                                "source": data.get("title") or pl.get("title") or q, "method": "search"}
+        return None

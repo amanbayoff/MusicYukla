@@ -1,0 +1,409 @@
+"""Interfeysni offscreen rejimda to'liq sinash (soxta YouTube ma'lumotlari bilan) va skrinshotlar.
+
+Ishga tushirish:  python tests/smoke_ui.py <skrinshot_papka>
+"""
+import os
+import sys
+import tempfile
+import time
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+TMP = tempfile.mkdtemp(prefix="my_smoke_")
+os.environ.update(QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"),
+                  APPDATA=os.path.join(TMP, "appdata"), LOCALAPPDATA=os.path.join(TMP, "local"))
+SHOTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(TMP, "shots")
+os.makedirs(SHOTS, exist_ok=True)
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QColor, QPainter, QPixmap  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
+
+from app.config import Settings  # noqa: E402
+from app.downloader import DownloadManager  # noqa: E402
+from app.history import History  # noqa: E402
+from app.i18n import set_language  # noqa: E402
+from app.ytm import YTM  # noqa: E402
+from fake_ytm import FakeYTMusic  # noqa: E402
+from ui.images import ImageLoader  # noqa: E402
+from ui.theme import ThemeManager, app_font  # noqa: E402
+
+FAILS = []
+CHECKS = []
+
+
+def check(cond, name):
+    CHECKS.append(name)
+    if not cond:
+        FAILS.append(name)
+        print("FAIL:", name)
+    else:
+        print("ok  :", name)
+
+
+app = QApplication(sys.argv)
+app.setStyle("Fusion")
+app.setFont(app_font())
+
+
+def pump(ms=50):
+    end = time.time() + ms / 1000
+    while time.time() < end:
+        app.processEvents()
+        time.sleep(0.005)
+
+
+def wait(cond, timeout=10, name="wait"):
+    end = time.time() + timeout
+    while time.time() < end:
+        app.processEvents()
+        if cond():
+            return True
+        time.sleep(0.01)
+    print("TIMEOUT:", name)
+    return False
+
+
+def fake_pix(url):
+    pm = QPixmap(240, 180 if "ytimg" in url else 240)
+    h = abs(hash(url)) % 360
+    pm.fill(QColor.fromHsv(h, 140, 200))
+    p = QPainter(pm)
+    p.setPen(QColor(255, 255, 255, 200))
+    f = p.font()
+    f.setPixelSize(60)
+    p.setFont(f)
+    p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, "♪")
+    p.end()
+    return pm
+
+
+ImageLoader.instance().hook = fake_pix
+
+# soxta yuklovchi: 'ERR' bo'lgan nomlar birinchi urinishda xato beradi
+attempts = {}
+
+
+def fake_processor(track, dest, *, kbps, number, total, width, translit, max_len, force, cancel, progress):
+    from app.textutil import make_filename
+    for i in range(5):
+        if cancel.is_set():
+            from app.downloader import Cancelled
+            raise Cancelled()
+        progress((i + 1) / 5)
+        time.sleep(0.02)
+    attempts[track.video_id] = attempts.get(track.video_id, 0) + 1
+    if track.video_id in ("a3",) and attempts[track.video_id] == 1:
+        raise ConnectionError("getaddrinfo failed")
+    os.makedirs(dest, exist_ok=True)
+    path = os.path.join(dest, make_filename(track.artist_text, track.file_title, number, width=width,
+                                            max_len=max_len, translit=translit))
+    with open(path, "wb") as f:
+        f.write(b"ID3" + b"\0" * 20000)
+    return path, True
+
+
+class Ctx:
+    pass
+
+
+ctx = Ctx()
+ctx.settings = Settings()
+ctx.settings.set("download_dir", os.path.join(TMP, "Music"))
+ctx.settings.set("theme", "dark")
+set_language("uz")
+ctx.history = History()
+ctx.manager = DownloadManager(ctx.settings, ctx.history, processor=fake_processor)
+ctx.ytm = YTM(factory=FakeYTMusic)
+ctx.theme = ThemeManager(app, ctx.settings)
+ctx.ytdlp_source = "bundled"
+ctx.rebuild_window = lambda: None
+
+from ui.main_window import ARTIST, DOWNLOADS, HOME, LINKS, SETTINGS, WATCH, YOUTUBE, MainWindow  # noqa: E402
+import fake_media  # noqa: E402,F401  (app.media funksiyalarini soxtasiga almashtiradi)
+
+win = MainWindow(ctx)
+win.resize(1366, 860)
+win.show()
+
+
+def shot(name):
+    pump(150)
+    win.grab().save(os.path.join(SHOTS, name + ".png"))
+
+
+# ---------------- Bosh sahifa
+wait(lambda: len(win.home.panel.model.rows) > 0, name="home load")
+check(len(win.home.panel.model.rows) > 0, "Bosh sahifa: UZ top yuklandi")
+check("playlist" in win.home.src.text(), "UZ: chart yo'q -> playlist fallback ishladi")
+shot("01_home_dark")
+kz_btn = [b for b in win.home.cgroup.buttons() if b.property("code") == "RU"][0]
+kz_btn.click()
+wait(lambda: "chart" in win.home.src.text() and win.home.panel.model.rows, name="ru charts")
+check("YouTube Music chart" in win.home.src.text(), "RU: get_charts ishladi")
+check(win.home.artists.isVisible(), "RU: top artistlar karuseli ko'rinadi")
+t10 = [b for b in win.home.tgroup.buttons() if b.property("n") == 10][0]
+t10.click()
+wait(lambda: 0 < len(win.home.panel.model.rows) <= 10, name="top10")
+check(len(win.home.panel.model.rows) == 10, "Top 10 almashtirgich")
+shot("02_home_ru_top10")
+
+# ---------------- Qidiruv
+win.search.setText("Божалар")
+win._do_search()
+wait(lambda: win.search_page.panel.model.rows, name="search")
+sp = win.search_page
+check(len(sp.artists.cards) == 2, "Qidiruv: artistlar topildi (kirill so'rov)")
+titles = [t.title for t in sp.panel.model.rows]
+check(len(titles) == len(set(t.video_id for t in sp.panel.model.rows)), "Qidiruv: videoId dublikat yo'q")
+check(sum(1 for t in sp.panel.model.rows if t.clean.lower().replace("ё", "e") in ("yor-yor",)) == 1,
+      "Qidiruv: Yor-yor/Official Video/Ёр-ёр bitta bo'ldi")
+shot("03_search")
+win.search.setText("zzz")
+win._do_search()
+wait(lambda: "topilmadi" in sp.status.text(), name="empty search")
+check("topilmadi" in sp.status.text(), "Bo'sh qidiruv xabari")
+
+# ---------------- Artist sahifasi
+win.open_artist("UCbojalar", "Bojalar")
+check(win.stack.currentIndex() == ARTIST, "Artist sahifasi ochildi")
+wait(lambda: win.artist.panel.model.all, name="artist")
+ap = win.artist.panel
+all_titles = [t.title for t in ap.model.all]
+print("   artist tracks:", all_titles)
+keys = [t.key.split("|", 1)[1] for t in ap.model.all]
+check(len(keys) == len(set(keys)), "Artist: kalitlar bo'yicha dublikatsiz")
+check(any(t.version == "REMIX" for t in ap.model.all) and any(t.version == "LIVE" for t in ap.model.all),
+      "Artist: Remix/Live belgilangan")
+check(len(win.artist.albums.cards) == 8, "Artist: albom/singl karuseli (8)")
+check("dublikat" in win.artist.sub.text(), "Artist: olib tashlangan dublikatlar soni ko'rsatildi")
+n_all = len(ap.model.rows)
+ap.btn_all.click()
+pump()
+check(ap.model.checked_count() == n_all, "Hammasini belgilash")
+check(win.artist.actions.count.text().endswith(f"{n_all} ta"), "Belgilangan: N ta hisoblagich")
+shot("04_artist_dark")
+ap.btn_none.click()
+pump()
+check(ap.model.checked_count() == 0, "Belgini olib tashlash")
+ap.cb_hide.setChecked(True)
+pump()
+check(all(not t.version for t in ap.model.rows) and len(ap.model.rows) < n_all, "Remix/Live yashirish filtri")
+ap.cb_hide.setChecked(False)
+win.artist._album_clicked(win.artist.albums.cards[0].data)
+pump()
+check(all(t.album_id == "MPREalb1" for t in ap.model.rows) and ap.model.rows, "Albom bo'yicha filtr")
+win.artist._set_album("")
+pump()
+ap.model.toggle(0)
+ap.model.toggle(1)
+pump()
+check(ap.model.checked_count() == 2, "Bitta-bitta belgilash")
+
+# ---------------- Yuklash (ZIP)
+ap.model.set_all_checked(True)
+win.artist.actions.cb_zip.setChecked(True)
+win.artist.actions.cb_num.setChecked(True)
+win.artist.actions._sel()
+b = ctx.manager.batches[-1]
+check(b.zip and b.numbering, "Partiya: ZIP + raqam")
+pump(100)
+shot("05_artist_downloading")
+wait(lambda: b.finished, 20, "batch1")
+c = b.counts()
+check(c["error"] == 1 and c["done"] == len(b.items) - 1, f"Bitta xato qolganlarini to'xtatmadi {c}")
+check(b.zip_path.endswith("Bojalar.zip") and os.path.isfile(b.zip_path), "ZIP nomi Artist.zip")
+names = zipfile.ZipFile(b.zip_path).namelist()
+print("   zip:", names)
+check(len(names) == c["done"], "ZIP ichida barcha tayyor fayllar")
+check(all(n[:2].isdigit() and n.endswith(".mp3") for n in names), "Tartib raqami 01 - ...")
+err_msg = next(it.message for it in b.items if it.status == "error")
+check("Internet" in err_msg, f"Xato xabari tushunarli: {err_msg}")
+win.show_page(DOWNLOADS)
+shot("06_downloads_with_error")
+ctx.manager.retry_failed(b.id)
+wait(lambda: b.finished and b.counts()["error"] == 0, 20, "retry")
+names2 = zipfile.ZipFile(b.zip_path).namelist()
+check(len(names2) == len(names) + 1, "Xatolarni qayta urinish: ZIP ga qo'shildi")
+check(not os.path.isdir(b.staging), "Vaqtinchalik papka tozalandi")
+shot("07_downloads_done")
+
+# ---------------- Tarix: qayta yuklanmasin
+win.show_page(HOME)
+win.open_artist("UCbojalar", "Bojalar")
+wait(lambda: win.artist.panel.model.all, name="artist2")
+check(all(ctx.history.is_downloaded(t) for t in win.artist.panel.model.rows), "Tarix: '✓ yuklangan' belgisi")
+win.artist.actions.cb_zip.setChecked(False)
+win.artist.actions._all()
+b2 = ctx.manager.batches[-1]
+check(all(it.status == "skip" for it in b2.items), "Avval yuklanganlar qayta yuklanmaydi")
+wait(lambda: b2.finished, 5, "b2")
+win.artist.actions.cb_force.setChecked(True)
+win.artist.panel.model.set_all_checked(False)
+win.artist.panel.model.toggle(0)
+win.artist.actions._sel()
+b3 = ctx.manager.batches[-1]
+wait(lambda: b3.finished, 10, "b3")
+check(b3.counts()["done"] == 1, "Majburan qayta yuklash ishladi")
+check(os.path.isdir(os.path.join(TMP, "Music", "Bojalar")), "ZIPsiz: Music/Bojalar papkasiga tushdi")
+
+# ---------------- Mavzu
+win.theme.toggle()
+pump(200)
+check(not win.theme.is_dark(), "Kunduzgi rejimga o'tdi")
+check(ctx.settings.get("theme") == "light", "Mavzu tanlovi saqlandi")
+shot("08_artist_light")
+win.show_page(HOME)
+shot("09_home_light")
+win.show_page(DOWNLOADS)
+win.downloads._tab(1)
+shot("10_history_light")
+win.show_page(SETTINGS)
+shot("11_settings_light")
+win.theme.toggle()
+pump(100)
+win.show_page(SETTINGS)
+shot("12_settings_dark")
+
+# ---------------- Xato holati (internet yo'q)
+FakeYTMusic.fail = ConnectionError("Max retries exceeded: getaddrinfo failed")
+win.search.setText("Ozoda")
+win._do_search()
+wait(lambda: win.search_page.btn_retry.isVisible(), 5, "net error")
+check("Internet" in win.search_page.status.text(), "Internet yo'q xabari: " + win.search_page.status.text())
+shot("13_search_offline")
+FakeYTMusic.fail = None
+
+# ---------------- YouTube
+win.theme.set_mode("dark")
+win.show_page(YOUTUBE)
+wait(lambda: win.youtube.panel.model.rows, name="yt load")
+yp = win.youtube.panel
+check(len(yp.model.rows) > 0, "YouTube: chip bo'yicha videolar yuklandi")
+check("dublikat" in win.youtube.sub.text(), "YouTube: dublikat yashirildi xabari: " + win.youtube.sub.text())
+shot("16_youtube_dark")
+win.search.setText("Bojalar")
+win._do_search()
+wait(lambda: win.youtube.query == "Bojalar" and yp.model.rows and win.youtube.status.isHidden(), name="yt search")
+titles = [m.title for m in yp.model.rows]
+print("   yt:", titles)
+yor = [m for m in yp.model.rows if "yor" in m.title.lower() and "remix" not in m.title.lower()]
+check(len(yor) == 1 and yor[0].view_count == 5_000_000 and yor[0].duration_s == 260,
+      "YouTube: 'Yor' 4 kanaldan bitta qoldi (eng ko'p ko'rilgan, uzunroq)")
+check(any("remix" in x.lower() for x in titles), "YouTube: Remix alohida qoldi")
+shot("17_youtube_search")
+yp.model.toggle(0)
+yp.model.toggle(1)
+win.youtube.actions.picker._set(win.youtube.actions.picker.height_, 720)
+win.youtube.actions._sel()
+bv = ctx.manager.batches[-1]
+check(all(it.track.opts.get("height") == 720 and it.track.video_id.endswith("|v720mp4") for it in bv.items),
+      "YouTube: tanlangan format (720p MP4) partiyaga o'tdi")
+pump(60)
+shot("18_youtube_downloading")
+wait(lambda: bv.finished, 15, "yt batch")
+check(bv.counts()["done"] == 2, "YouTube: 2 video yuklandi")
+check(win.is_downloaded(yp.model.rows[0]), "YouTube: kartada ✓ belgisi")
+# ko'rish
+win.play(yp.model.rows[2], list(yp.model.rows))
+check(win.stack.currentIndex() == WATCH, "Video ko'rish sahifasi ochildi")
+wait(lambda: "layk" in win.watch.stats.text(), 8, "watch info")
+check("layk" in win.watch.stats.text(), "Ko'rish: ma'lumot (ko'rish, sana, layk) yuklandi")
+check(win.watch.next_model.rows and all(m.base != win.watch.current.base for m in win.watch.next_model.rows),
+      "Ko'rish: 'Keyingi videolar' ro'yxati")
+pump(1500)
+shot("19_watch_dark")
+cur = win.watch.current.base
+win.watch.play_next()
+check(win.watch.current.base != cur, "Ko'rish: keyingi videoga o'tish")
+win.go_back()
+check(win.stack.currentIndex() == YOUTUBE, "Orqaga: YouTube sahifasiga qaytdi")
+
+# ---------------- Havoladan yuklash
+win.show_page(LINKS)
+lp = win.links
+lp.input.setPlainText("https://www.youtube.com/playlist?list=PLtest\nhttps://www.pinterest.com/pin/123/\nhttps://bad.example/x")
+lp.analyze()
+wait(lambda: lp.btn_analyze.isEnabled(), 10, "links")
+check(len(lp.panel.model.rows) == 6, f"Havola: playlist(5) + rasm(1) topildi ({len(lp.panel.model.rows)})")
+check("Ochilmadi" in lp.status.text(), "Havola: xato havola uchun tushunarli xabar")
+check(any(m.kind == "image" for m in lp.panel.model.rows), "Havola: Pinterest rasm deb aniqlandi")
+lp.actions.picker._set(lp.actions.picker.mode, "audio")
+check(not lp.actions.picker.height_.isVisible() and lp.actions.picker.afmt.isVisible(),
+      "Format tanlash: audio rejimida bitreyt/format ko'rinadi")
+shot("20_links_dark")
+lp.actions.cb_zip.setChecked(True)
+lp.actions._sel()
+bl = ctx.manager.batches[-1]
+check(bl.name == "Test playlist" or bl.name.startswith("Havolalar"), "Havola: partiya nomi " + bl.name)
+wait(lambda: bl.finished, 15, "links batch")
+check(bl.counts()["done"] == 6 and bl.zip_path.endswith(".zip"), "Havola: hammasi yuklandi va ZIP qilindi")
+win.theme.toggle()
+pump(100)
+shot("21_links_light")
+win.show_page(YOUTUBE)
+shot("22_youtube_light")
+win.open_video(yp.model.rows[0], list(yp.model.rows))
+pump(800)
+shot("23_watch_light")
+win.theme.toggle()
+win.show_page(HOME)
+
+# ---------------- Rus tili
+set_language("ru")
+win2 = MainWindow(ctx)
+win2.resize(1366, 860)
+win2.show()
+win.close()
+win = win2
+wait(lambda: win.home.panel.model.rows, name="ru home")
+check(win.nav_btns[HOME].text().strip() == "Главная", "Rus tili")
+shot("14_home_ru")
+set_language("uz")
+
+# kichik oyna
+win.resize(1000, 640)
+win.open_artist("UCbojalar", "Bojalar")
+wait(lambda: win.artist.panel.model.all, name="artist small")
+shot("15_artist_small_window")
+
+# ---------------- yt-dlp: eskirgan xato -> taklif, yangilangach -> qayta ishga tushirish
+win.resize(1366, 860)
+win.show_page(HOME)
+ctx.ytdlp_pending, ctx.ytdlp_offered = "", False
+restarted = []
+ctx.restart = lambda: restarted.append(1)
+ctx.manager.ytdlp_outdated.emit("YouTube xatosi (403)")
+pump(100)
+check(win.update_bar.isVisible() and win.update_bar.mode == "offer"
+      and win.update_bar.btn_update.isVisible(), "yt-dlp: xatodan keyin yangilash taklifi")
+shot("24_update_offer")
+ctx.manager.ytdlp_outdated.emit("yana")
+check(win.update_bar.text.text().find("403") >= 0, "yt-dlp: taklif sessiyada bir marta")
+win.ytdlp_updated("2099.01.01")
+pump(100)
+check(win.update_bar.mode == "restart" and win.update_bar.btn_restart.isVisible()
+      and not win.update_bar.btn_update.isVisible(), "yt-dlp: yangilangach 'Qayta ishga tushirish'")
+shot("25_update_restart")
+win.settings_page.update_ytdlp(silent=True)  # kutilayotgan yangilanish bor -> qayta yuklamaydi
+check(not win.settings_page.btn_restart.isHidden(), "yt-dlp: sozlamalarda ham qayta ishga tushirish tugmasi")
+win.update_bar.btn_restart.click()
+pump(50)
+check(restarted == [1], "yt-dlp: tugma ilovani qayta ishga tushiradi")
+win._force_close = False
+# oyna qayta qurilsa (til o'zgarsa) ham panel saqlanadi
+win3 = MainWindow(ctx)
+win3.resize(1366, 860)
+win3.show()
+pump(100)
+check(win3.update_bar.mode == "restart" and win3.update_bar.isVisible(), "yt-dlp: qayta qurilgan oynada ham ko'rinadi")
+win.close()
+win = win3
+ctx.ytdlp_pending = ""
+
+print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
+win._force_close = True
+win.close()
+sys.exit(1 if FAILS else 0)

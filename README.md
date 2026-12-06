@@ -1,0 +1,74 @@
+# MusicYukla
+
+Artistning barcha qo'shiqlarini YouTube Music'dan topib, tanlab yoki hammasini bitta tugma bilan
+MP3 (320 kbps, ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Xohlasangiz hammasi bitta
+`Artist.zip` ga yig'iladi. Mashina magnitolalari uchun moslangan.
+
+## .exe yig'ish (Windows 10/11)
+
+1. [Python 3.11+](https://www.python.org/downloads/) o'rnating ("Add python.exe to PATH" ni belgilang).
+2. Shu papkada `build.bat` ni ikki marta bosing. U kutubxonalarni o'rnatadi, ffmpeg (`tools\fetch_ffmpeg.ps1`:
+   BtbN "gpl-shared" yig'masi — `ffmpeg.exe` va `ffprobe.exe` bitta DLL to'plamini ishlatadi; bo'lmasa gyan.dev statik
+   yig'masi) va `deno.exe` ni `bin\` ga yuklab oladi va ilovani yig'adi (taxminan 5–10 daqiqa). Natija:
+   - `dist\MusicYukla-Setup-1.0.0.exe` — o'rnatuvchi (tavsiya etiladi). Ichida "bitta papka" (onedir) yig'masi bor:
+     tez ochiladi (~0.5 s), chunki har ochilishda hech narsa vaqtinchalik papkaga ochilmaydi.
+   - `dist\MusicYukla-Portable.exe` — ko'chma bitta fayl, o'rnatish shart emas. Har ochilishda ~400 MB ni `%TEMP%`
+     ga ochadi, shuning uchun sekinroq ochiladi (~2.5 s).
+   - `dist\MusicYukla\` — o'rnatuvchi ichiga kiradigan papka.
+3. O'rnatuvchi [Inno Setup 6](https://jrsoftware.org/isdl.php) bilan yig'iladi (Inno Setup bo'lmasa, `build.bat`
+   `winget` bilan o'rnatishga urinadi; skript: `installer.iss`).
+
+Tekshirish: `MusicYukla.exe --selftest` (yoki `MusicYukla-Portable.exe --selftest`; ffmpeg/MP3 va video dekodlash,
+GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` paydo bo'ladi, oxirida `NATIJA: OK`).
+
+## Foydalanish
+
+- **Bosh sahifa** — O'zbekiston / Qozog'iston / Rossiya top qo'shiqlari (Top 10 / Top 50). Davlat uchun
+  YouTube Music chart bo'lmasa, avtomatik ravishda ommabop top-playlist ko'rsatiladi (sahifada "Manba" yozilgan).
+- **Qidiruv** — lotin yoki kirill ("Bojalar" / "Божалар"). Artistni bossangiz uning sahifasi ochiladi.
+- **Artist sahifasi** — Songs + albomlar + singllar + kliplar, dublikatsiz. Albom kartasini bossangiz ro'yxat
+  shu albomga filtrlanadi.
+- Qatorni bosish = belgilash. ▶ — eshitib ko'rish, ⬇ — bittasini yuklash, ⋮ (yoki o'ng tugma) — menyu.
+- Pastki panel: "ZIP qilish", "Tartib raqami", "Majburan qayta yuklash", "Tanlanganlarni yuklash", "Hammasini yuklash".
+- **YouTube** — video qidiruv va kategoriyalar (Musiqa, Yangi kliplar, Podkastlar...). Bir xil qo'shiq turli
+  kanallarda bo'lsa, faqat bittasi qoladi: eng ko'p ko'rilgani (teng bo'lsa — uzunrog'i). Kartani bossangiz video
+  ilova ichida ochiladi (F — to'liq ekran, Probel — pauza, "Keyingi videolar"). Pastki panelda format:
+  Video (sifat 2160…360, MP4/WEBM/MKV) yoki Faqat audio (MP3/M4A/OPUS/FLAC/WAV, bitreyt) yoki Original.
+- **Havoladan yuklash** — Instagram, TikTok, Pinterest, VK, Odnoklassniki, Facebook, X, Snapchat, SoundCloud,
+  YouTube playlist va yt-dlp qo'llaydigan boshqa saytlar havolalarini qo'ying (bir nechtasini birdan ham bo'ladi),
+  "Tahlil qilish" → kerakli fayllarni belgilang → format tanlang → yuklang. Video, audio va rasm (Pinterest/Instagram).
+  Qidiruv maydoniga havola qo'ysangiz ham shu bo'limga o'tadi.
+- **Yuklashlar** — navbat, progress, xatolar ro'yxati, "Xatolarni qayta urinish", "Papkani ochish", tarix.
+- **Sozlamalar** — papka, til, mavzu, MP3 sifati, parallel soni (standart: protsessor oqimlari / 2, 2 dan 6 gacha), standart holatlar, kirill→lotin (eski magnitolalar uchun),
+  brauzer cookie'lari (Instagram/yopiq videolar uchun), yt-dlp ni yangilash.
+
+Fayllar: `Musiqa\MusicYukla\<Artist>\Artist - Qo'shiq.mp3` yoki `Musiqa\MusicYukla\<Artist>.zip`.
+Sozlamalar va tarix: `%APPDATA%\MusicYukla\`. Xatolar logi: `%APPDATA%\MusicYukla\error.log`.
+
+## YouTube ishlamay qolsa
+
+YouTube tez-tez o'zgaradi. Ilova yt-dlp yangilanishini har 24 soatda jim tekshiradi (ochiq turganida ham;
+Sozlamalarda o'chirsa bo'ladi). Yuklash "Sign in to confirm", "nsig", "HTTP 403" yoki "Requested format is not
+available" xatosini bersa, yuqorida "Yangilash" taklifi chiqadi. Yangi versiya yuklangach "Qayta ishga tushirish"
+tugmasi chiqadi (yangi versiya `%APPDATA%\MusicYukla\ytdlp\` ga tushadi, .exe ni qayta yig'ish shart emas).
+Qo'lda: Sozlamalar → "Hozir yangilash".
+
+Ko'p yuklashda YouTube "HTTP 429" yoki "Sign in to confirm" desa, ilova o'sha partiyada bir vaqtdagi yuklashlarni 2 taga
+tushiradi, hamma 30–60 s kutadi va qo'shiq 3 martagacha qayta uriniladi.
+"Bot emasligingizni tasdiqlang" yoki Instagram "kirish kerak" desa: Sozlamalar → "Brauzer cookie'lari" da
+o'sha saytga kirgan brauzerni tanlang (Chrome/Edge ochiq bo'lsa cookie o'qilmasligi mumkin — Firefox ishonchliroq).
+
+## Dasturchilar uchun
+
+```
+python -m venv .venv && .venv\Scripts\activate
+pip install -r requirements.txt pytest
+python main.py
+python -m pytest tests            # nom tozalash, dublikat, ffmpeg/ID3, ZIP
+python tests\smoke_ui.py shots    # interfeys (soxta ma'lumot bilan) + skrinshotlar
+```
+
+Tuzilma: `app/` — mantiq (ytm.py qidiruv/artist/chart, downloader.py yuklash/ZIP, textutil.py nom tozalash,
+models.py dublikat filtri, history.py, updater.py, i18n.py), `ui/` — PySide6 interfeys, `tests/` — sinovlar.
+
+Eslatma: faqat o'zingiz huquqiga ega bo'lgan yoki shaxsiy foydalanishga ruxsat etilgan kontentni yuklang.

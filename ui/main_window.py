@@ -1,0 +1,361 @@
+"""Asosiy oyna: yon navigatsiya, yuqori qidiruv, sahifalar, mini-pleer."""
+from __future__ import annotations
+
+from PySide6.QtCore import QSize, QTimer
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow,
+                               QStackedWidget, QVBoxLayout, QWidget)
+
+from app import media
+from app.i18n import t
+from app.media import Media
+
+from . import icons
+from .downloads_page import DownloadsPage
+from .links_page import LinksPage
+from .pages import ArtistPage, HomePage, SearchPage
+from .youtube_page import WatchPage, YouTubePage
+from .player import MiniPlayer
+from .settings_page import SettingsPage
+from .theme import C
+from .update_bar import UpdateBar
+from .widgets import GradientBackground, Toast, ask, button, label, refresh_icons
+
+HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, WATCH, LINKS = range(8)
+YT_PAGES = (YOUTUBE, WATCH)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, app_ctx):
+        super().__init__()
+        self.app_ctx = app_ctx
+        self.settings = app_ctx.settings
+        self.history = app_ctx.history
+        self.manager = app_ctx.manager
+        self.ytm = app_ctx.ytm
+        self.theme = app_ctx.theme
+        self.ytdlp_source = app_ctx.ytdlp_source
+        self._back: list[tuple] = []
+        self._playing = ""
+        self.setWindowTitle("MusicYukla")
+        self.setWindowIcon(icons.icon("logo", "#ff0033", 64))
+        self.resize(1320, 860)
+        self.setMinimumSize(1000, 640)
+
+        root = GradientBackground()
+        root.setObjectName("Root")
+        self.setCentralWidget(root)
+
+        # ---- yon panel
+        side = QWidget()
+        side.setObjectName("Sidebar")
+        side.setFixedWidth(232)
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(14, 18, 14, 18)
+        sl.setSpacing(4)
+        logo_row = QHBoxLayout()
+        logo_row.setContentsMargins(10, 0, 0, 18)
+        self.logo_icon = label()
+        self.logo_icon.setPixmap(icons.pixmap("logo", "#ff0033", 30))
+        logo_row.addWidget(self.logo_icon)
+        logo_row.addWidget(label("MusicYukla", "Logo"))
+        logo_row.addStretch(1)
+        sl.addLayout(logo_row)
+        self.nav = QButtonGroup(self)
+        self.nav_btns = {}
+        for idx, key, ic in ((HOME, "nav_home", "home"), (SEARCH, "nav_search", "search"),
+                             (YOUTUBE, "nav_youtube", "youtube"), (LINKS, "nav_links", "link"),
+                             (DOWNLOADS, "nav_downloads", "download"), (SETTINGS, "nav_settings", "settings")):
+            b = button("  " + t(key), "Nav", ic)
+            b.setIconSize(QSize(22, 22))
+            b.setCheckable(True)
+            self.nav.addButton(b, idx)
+            self.nav_btns[idx] = b
+            sl.addWidget(b)
+        sl.addStretch(1)
+        self.side_info = label("", "Small", wrap=True)
+        sl.addWidget(self.side_info)
+
+        # ---- yuqori panel
+        top = QWidget()
+        top.setObjectName("TopBar")
+        tl = QHBoxLayout(top)
+        tl.setContentsMargins(36, 14, 24, 6)
+        self.search = QLineEdit()
+        self.search.setObjectName("Search")
+        self.search.setPlaceholderText(t("search_ph"))
+        self.search.setMaximumWidth(560)
+        self.search.setMinimumWidth(320)
+        self.search.setClearButtonEnabled(True)
+        self.search_action = self.search.addAction(icons.icon("search", C["text2"], 20),
+                                                   QLineEdit.ActionPosition.LeadingPosition)
+        self.btn_theme = button("", "Icon", tooltip=t("theme_toggle"))
+        self.btn_theme.setIconSize(QSize(22, 22))
+        tl.addWidget(self.search, 1)
+        tl.addStretch(1)
+        tl.addWidget(self.btn_theme)
+
+        # ---- sahifalar
+        self.stack = QStackedWidget()
+        self.home = HomePage(self)
+        self.search_page = SearchPage(self)
+        self.artist = ArtistPage(self)
+        self.downloads = DownloadsPage(self)
+        self.settings_page = SettingsPage(self)
+        self.youtube = YouTubePage(self)
+        self.watch = WatchPage(self)
+        self.links = LinksPage(self)
+        for w in (self.home, self.search_page, self.artist, self.downloads, self.settings_page,
+                  self.youtube, self.watch, self.links):
+            self.stack.addWidget(w)
+        self.panels = [self.home.panel, self.search_page.panel, self.artist.panel, self.youtube.panel,
+                       self.links.panel]
+
+        content = QVBoxLayout()
+        content.setContentsMargins(0, 0, 0, 0)
+        content.setSpacing(0)
+        content.addWidget(top)
+        self.update_bar = UpdateBar()
+        ub = QHBoxLayout()
+        ub.setContentsMargins(36, 4, 24, 4)
+        ub.addWidget(self.update_bar)
+        content.addLayout(ub)
+        content.addWidget(self.stack, 1)
+        mid = QHBoxLayout()
+        mid.setContentsMargins(0, 0, 0, 0)
+        mid.setSpacing(0)
+        mid.addWidget(side)
+        mid.addLayout(content, 1)
+
+        self.player = MiniPlayer(self.settings)
+        rl = QVBoxLayout(root)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.setSpacing(0)
+        rl.addLayout(mid, 1)
+        rl.addWidget(self.player)
+        self.toast_w = Toast(root)
+
+        # ---- ulanishlar
+        self.nav.idClicked.connect(self.show_page)
+        self.search.returnPressed.connect(self._do_search)
+        self.search_action.triggered.connect(self._do_search)
+        self.btn_theme.clicked.connect(self.theme.toggle)
+        self.theme.changed.connect(self._theme_changed)
+        self.player.playing_changed.connect(self._playing_changed)
+        self.manager.item_changed.connect(self._item_changed)
+        self.manager.batch_changed.connect(self._update_dl_badge)
+        self.manager.batch_finished.connect(self._batch_finished)
+        self.manager.history_changed.connect(self.refresh_lists)
+        self.manager.ytdlp_outdated.connect(self._on_outdated)
+        self.manager.throttled.connect(lambda _bid, n: self.toast(t("throttled_toast", n=n), error=True))
+        self.update_bar.update_clicked.connect(lambda: self.settings_page.update_ytdlp(silent=False))
+        self.update_bar.restart_clicked.connect(self.restart_app)
+        if getattr(app_ctx, "ytdlp_pending", ""):
+            self.update_bar.show_restart(app_ctx.ytdlp_pending)
+
+        self._theme_changed()
+        self.show_page(HOME)
+        QTimer.singleShot(0, self.home.load)
+
+    # ------------------------------------------------------------ ctx API (sahifalar uchun)
+    def state(self, video_id):
+        return self.manager.track_state(video_id)
+
+    def is_downloaded(self, tr):
+        if isinstance(tr, Media):
+            return self.history.has_base(tr.base)
+        return self.history.is_downloaded(tr)
+
+    def watching_id(self):
+        return self.watch.current.base if self.watch.current else ""
+
+    def open_video(self, m, queue=None):
+        self.player.stop()
+        if self.stack.currentIndex() != WATCH:
+            self._push_back()
+        self._set_page(WATCH)
+        self.watch.play(m, queue if queue is not None else [m])
+
+    def playing_id(self):
+        return self._playing
+
+    def play(self, tr, queue=None):
+        if isinstance(tr, Media):
+            if tr.kind == "image":
+                from PySide6.QtCore import QUrl
+                from PySide6.QtGui import QDesktopServices
+                QDesktopServices.openUrl(QUrl(tr.image_url or tr.url))
+                return
+            self.open_video(tr, queue)
+            return
+        self.watch.pause()
+        self.player.play_track(tr, queue)
+
+    def download(self, tracks, name, zip_, numbering, force):
+        if not tracks:
+            self.toast(t("nothing_selected"), error=True)
+            return
+        # papka nomi: bitta artistning qo'shiqlari bo'lsa - artist nomi
+        artists = {tr.main_artist for tr in tracks if tr.main_artist}
+        if not isinstance(tracks[0], Media) and len(artists) == 1 and (
+                len(tracks) == 1 or self.stack.currentIndex() != HOME):
+            name = artists.pop()
+        b = self.manager.enqueue(tracks, name, zip_, numbering, force)
+        if b is None:
+            return
+        todo = sum(1 for it in b.items if it.status == "wait")
+        if todo == 0:
+            self.toast(t("all_already"))
+        else:
+            self.toast(t("queued", n=todo))
+        self.refresh_lists()
+        self._update_dl_badge()
+
+    def open_artist(self, browse_id, name=""):
+        if not browse_id:
+            return
+        self._push_back()
+        self.artist.open(browse_id, name)
+        self._set_page(ARTIST)
+
+    def go_back(self):
+        if self._back:
+            idx, _ = self._back.pop()
+            self._set_page(idx)
+        else:
+            self._set_page(HOME)
+
+    def toast(self, msg, error=False):
+        self.toast_w.show_msg(msg, error=error)
+
+    def refresh_lists(self, *_):
+        for p in self.panels:
+            p.model.refresh_all()
+
+    def change_language(self):
+        self.app_ctx.rebuild_window()
+
+    # ------------------------------------------------------------ ichki
+    def _push_back(self):
+        cur = self.stack.currentIndex()
+        if cur not in (ARTIST, WATCH):
+            self._back.append((cur, None))
+
+    def show_page(self, idx):
+        if idx not in (ARTIST, WATCH):
+            self._back.clear()
+        self._set_page(idx)
+
+    def _set_page(self, idx):
+        prev = self.stack.currentIndex()
+        if prev == WATCH and idx != WATCH:
+            self.watch.pause()
+        self.stack.setCurrentIndex(idx)
+        if idx in (ARTIST, WATCH):
+            nav_idx = self._back[-1][0] if self._back else (SEARCH if idx == ARTIST else YOUTUBE)
+        else:
+            nav_idx = idx
+        b = self.nav_btns.get(nav_idx)
+        if b:
+            b.setChecked(True)
+        yt = idx in YT_PAGES or nav_idx == YOUTUBE
+        self.search.setPlaceholderText(t("yt_search_ph") if yt else t("search_ph"))
+        if idx == YOUTUBE:
+            self.youtube.ensure_loaded()
+
+    def _do_search(self):
+        q = self.search.text().strip()
+        if not q:
+            return
+        cur = self.stack.currentIndex()
+        if cur in YT_PAGES or (cur == LINKS and media.find_urls(q)):
+            if media.find_urls(q):
+                self.links.input.setPlainText(q)
+                self.show_page(LINKS)
+                self.links.analyze()
+                return
+            self.show_page(YOUTUBE)
+            self.youtube.search(q)
+            return
+        if media.find_urls(q):  # havola qo'yildi -> havoladan yuklash
+            self.links.input.setPlainText(q)
+            self.show_page(LINKS)
+            self.links.analyze()
+            return
+        self._back.clear()
+        self._set_page(SEARCH)
+        self.search_page.search(q)
+
+    def _theme_changed(self):
+        refresh_icons(self)
+        self.btn_theme.setIcon(icons.icon("sun" if self.theme.is_dark() else "moon", C["text"], 22))
+        self.search_action.setIcon(icons.icon("search", C["text2"], 20))
+        self.player.refresh_theme()
+        for p in self.panels:
+            p.view.viewport().update()
+        self.centralWidget().update()
+
+    def _playing_changed(self, vid):
+        self._playing = vid
+        if vid:
+            self.watch.pause()
+        for p in self.panels:
+            p.view.viewport().update()
+
+    def _item_changed(self, _bid, vid):
+        base = vid.split("|")[0]
+        for p in self.panels:
+            p.model.refresh_video(vid)
+            if base != vid:
+                p.model.refresh_video(base)
+
+    def _update_dl_badge(self, *_):
+        running = [b for b in self.manager.batches if not b.finished]
+        txt = "  " + t("nav_downloads")
+        if running:
+            left = sum(1 for b in running for it in b.items if it.status in ("wait", "run"))
+            txt += f"  ({left})"
+        self.nav_btns[DOWNLOADS].setText(txt)
+
+    def _batch_finished(self, bid):
+        b = self.manager.get(bid)
+        self._update_dl_badge()
+        if not b:
+            return
+        c = b.counts()
+        self.toast(t("finished_toast", name=b.name, done=c["done"], err=c["error"]), error=c["error"] > 0)
+        self.refresh_lists()
+
+    # ------------------------------------------------------------ yt-dlp yangilanishi
+    def _on_outdated(self, err: str):
+        """Yuklash YouTube o'zgargani sababli xato berdi: yangilashni taklif qilish (sessiyada bir marta)."""
+        if not self.isVisible():  # qayta qurilib, yopilgan eski oyna
+            return
+        if getattr(self.app_ctx, "ytdlp_pending", ""):
+            self.update_bar.show_restart(self.app_ctx.ytdlp_pending)
+        elif not getattr(self.app_ctx, "ytdlp_offered", False):
+            self.app_ctx.ytdlp_offered = True
+            self.update_bar.show_offer(err)
+
+    def ytdlp_updated(self, ver: str):
+        """Yangi yt-dlp yuklandi: u faqat qayta ishga tushganda ulanadi."""
+        self.app_ctx.ytdlp_pending = ver
+        self.update_bar.show_restart(ver)
+
+    def restart_app(self):
+        if self.manager.active() and not ask(self, "MusicYukla", t("quit_q")):
+            return
+        restart = getattr(self.app_ctx, "restart", None)
+        if restart:
+            self._force_close = True
+            self.manager.cancel(None)
+            restart()
+
+    def closeEvent(self, e):
+        if self.manager.active() and not getattr(self, "_force_close", False):
+            if not ask(self, "MusicYukla", t("quit_q")):
+                e.ignore()
+                return
+            self.manager.cancel(None)
+        self.player.stop()
+        self.watch.stop()
+        super().closeEvent(e)

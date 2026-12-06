@@ -1,0 +1,10 @@
+.venv/
+build/
+dist/
+bin/
+__pycache__/
+*.pyc
+selftest.txt
+_baseline_*/
+.pytest_cache/
+*.spec.bak
