@@ -64,7 +64,16 @@ def main() -> int:
     ctx.history = History()
     from app import downloader
     downloader.COOKIES_BROWSER = ctx.settings.get("cookies_browser")
-    ctx.manager = DownloadManager(ctx.settings, ctx.history)
+    from app.queue_store import QueueStore, cleanup_partials
+    ctx.manager = DownloadManager(ctx.settings, ctx.history, store=QueueStore())
+    # tugallanmagan yuklashlar: avtomatik davom (sozlama) yoki qayta ishga tushirishdan keyin (--resume)
+    ctx.manager.restore(resume=bool(ctx.settings.get("auto_resume")) or "--resume" in sys.argv)
+    try:
+        cleanup_partials()  # 7 kundan eski chala fayllar
+    except OSError:
+        pass
+    # oyna yopilib, dastur chiqayotganda: ishlayotganlar to'xtatiladi va "kutmoqda" bo'lib saqlanadi
+    app.aboutToQuit.connect(lambda: ctx.manager.shutdown())
     ctx.ytm = YTM()
     ctx.theme = ThemeManager(app, ctx.settings)
     ctx.ytdlp_source = ytdlp_source
@@ -107,7 +116,10 @@ def main() -> int:
             prog, args = sys.executable, []
         else:
             prog, args = sys.executable, [os.path.abspath(sys.argv[0])]
-        args += [a for a in sys.argv[1:] if a != "--selftest"]
+        args += [a for a in sys.argv[1:] if a not in ("--selftest", "--resume", "--minimized")]
+        args.append("--resume")  # to'xtatilgan chala yuklashlar yangi jarayonda davom etsin
+        # avval navbat saqlanadi va chala yuklashlar to'xtatiladi (.part qoladi), keyin yangi jarayon
+        ctx.manager.shutdown()
         ok = QProcess.startDetached(prog, args)
         if isinstance(ok, tuple):
             ok = ok[0]

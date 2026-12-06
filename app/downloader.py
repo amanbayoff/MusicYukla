@@ -12,14 +12,14 @@ import threading
 import time
 import uuid
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
 from .errors import UserError, friendly, is_outdated, is_throttle
 from .i18n import t
-from .models import ST_CANCEL, ST_DONE, ST_ERR, ST_RUN, ST_SKIP, ST_WAIT, Track
+from .models import (ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP,
+                     ST_WAIT, Track)
 from .paths import cache_dir, find_tool, subprocess_flags
 from .textutil import cyr_to_lat, make_filename, sanitize_filename
 
@@ -90,10 +90,12 @@ def fetch_audio(video_id: str, workdir: str, cancel: threading.Event | None = No
                 progress(min(1.0, d.get("downloaded_bytes", 0) / total))
 
     opts = ytdlp_base_opts()
+    # overwrites=False + continuedl: chala .part qolgan joyidan davom etadi (har urinishda yangi, amaldagi
+    # havola olinadi - eskirgan havola muammo emas); tugallangan fayl bo'lsa qayta yuklanmaydi.
     opts.update({
         "format": "bestaudio/best",
         "outtmpl": os.path.join(workdir, "%(id)s.%(ext)s"),
-        "progress_hooks": [hook], "overwrites": True,
+        "progress_hooks": [hook], "overwrites": False, "continuedl": True,
     })
     with yt_dlp.YoutubeDL(opts) as ydl:
         try:
@@ -110,7 +112,8 @@ def fetch_audio(video_id: str, workdir: str, cancel: threading.Event | None = No
     for rd in info.get("requested_downloads") or []:
         path = rd.get("filepath") or rd.get("_filename")
     if not path or not os.path.isfile(path):
-        cands = [os.path.join(workdir, f) for f in os.listdir(workdir) if f.startswith(video_id)]
+        cands = [os.path.join(workdir, f) for f in os.listdir(workdir)
+                 if f.startswith(video_id) and not f.endswith((".part", ".ytdl", ".temp"))]
         path = cands[0] if cands else None
     if not path:
         raise RuntimeError("audio file not found after download")
@@ -226,9 +229,10 @@ def write_tags(path: str, title: str, artist: str, album: str, cover: bytes | No
 def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int | None = None,
                   total: int | None = None, width: int = 2, translit: bool = False,
                   max_len: int = 100, force: bool = False, cancel: threading.Event | None = None,
-                  progress=None) -> tuple[str, bool]:
+                  progress=None, workdir: str | None = None) -> tuple[str, bool]:
     """Qaytaradi: (mp3 yo'li, rostdan_yuklandi_mi). Fayl allaqachon bor bo'lsa (va force yo'q) -
-    qayta yuklanmaydi."""
+    qayta yuklanmaydi. workdir berilsa (navbat elementi papkasi) - u yerdagi .part dan davom etadi va
+    muvaffaqiyatsizlikda chala fayllar o'chirilmaydi."""
     artist = track.artist_text or track.main_artist
     title = track.file_title
     if translit:
@@ -239,8 +243,10 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
     if os.path.isfile(final) and os.path.getsize(final) > 10_000 and not force:
         return final, False
 
-    work = os.path.join(cache_dir(), "work", f"{track.video_id}-{uuid.uuid4().hex[:6]}")
+    own = workdir is None
+    work = workdir or os.path.join(cache_dir(), "work", f"{track.video_id}-{uuid.uuid4().hex[:6]}")
     os.makedirs(work, exist_ok=True)
+    ok = False
     try:
         def p_dl(x):
             if progress:
@@ -249,7 +255,10 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
         src, info = fetch_audio(track.video_id, work, cancel, p_dl)
         if progress:
             progress(0.85)
-        mp3 = os.path.join(work, "out.mp3")
+        # konvertatsiya alohida papkada: uzilsa faqat shu qadam qayta bajariladi, yuklangan audio qoladi
+        conv = os.path.join(work, "conv")
+        os.makedirs(conv, exist_ok=True)
+        mp3 = os.path.join(conv, "out.mp3")
         to_mp3(src, mp3, kbps, cancel)
         if progress:
             progress(0.95)
@@ -269,9 +278,11 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
         os.replace(tmp_final, final)
         if progress:
             progress(1.0)
+        ok = True
         return final, True
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if own or ok:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def unique_path(path: str) -> str:
@@ -354,6 +365,11 @@ class Item:
     progress: float = 0.0
     message: str = ""
     path: str = ""
+    uid: str = field(default_factory=lambda: uuid.uuid4().hex[:12])   # chala fayllar papkasi nomi
+    # ish vaqtidagi holat (saqlanmaydi)
+    stop: threading.Event = field(default_factory=threading.Event, repr=False, compare=False)
+    stop_reason: str = ""     # pause | cancel | shutdown
+    owned: bool = False       # biror ishchi shu element bilan band (kutish paytida ham)
 
 
 @dataclass
@@ -376,23 +392,29 @@ class Batch:
     target_dir: str = ""
     staging: str = ""
     throttle_events: int = 0
+    scheduled: bool = False   # navbatda yoki ishlamoqda
 
     @property
     def total(self) -> int:
         return len(self.items)
 
     def counts(self) -> dict:
-        c = {ST_WAIT: 0, ST_RUN: 0, ST_DONE: 0, ST_ERR: 0, ST_SKIP: 0, ST_CANCEL: 0}
+        c = {ST_WAIT: 0, ST_RUN: 0, ST_DONE: 0, ST_ERR: 0, ST_SKIP: 0, ST_CANCEL: 0, ST_PAUSE: 0, ST_NET: 0}
         for it in self.items:
             c[it.status] = c.get(it.status, 0) + 1
         return c
+
+    @property
+    def complete(self) -> bool:
+        """Hamma element tugagan (to'xtatilgani ham yo'q)."""
+        return all(it.status in ST_FINAL for it in self.items)
 
     def overall(self) -> float:
         if not self.items:
             return 1.0
         s = 0.0
         for it in self.items:
-            s += 1.0 if it.status in (ST_DONE, ST_ERR, ST_SKIP, ST_CANCEL) else it.progress
+            s += 1.0 if it.status in ST_FINAL else it.progress
         return s / len(self.items)
 
 
@@ -405,17 +427,22 @@ class DownloadManager(QObject):
     ytdlp_outdated = Signal(str)          # YouTube o'zgargan bo'lishi mumkin -> yangilashni taklif qilish
     throttled = Signal(str, int)          # batch_id, yangi parallel soni
 
-    def __init__(self, settings, history, processor=None):
+    def __init__(self, settings, history, processor=None, store=None):
         super().__init__()
         self.settings = settings
         self.history = history
         self.batches: list[Batch] = []
         self._queue: list[Batch] = []
         self._cv = threading.Condition()
+        self._lock = threading.RLock()
+        self._closing = False
         self._processor = processor or process_any
         self._last_emit: dict[tuple, float] = {}
         self._latest: dict[str, Item] = {}
         self._latest_base: dict[str, Item] = {}
+        self.store = store                 # QueueStore yoki None (testlar)
+        if store is not None:
+            store._snapshot = lambda: list(self.batches)
         self._thread = threading.Thread(target=self._loop, daemon=True, name="dl-manager")
         self._thread.start()
 
@@ -456,17 +483,47 @@ class DownloadManager(QObject):
                   numbering=numbering, force=force, out_dir=self.out_dir(),
                   kbps=int(self.settings.get("quality")), translit=bool(self.settings.get("translit_filenames")),
                   max_len=int(self.settings.get("max_name_len")), parallel=int(self.settings.get("parallel")))
-        for it in items:
-            self._latest[it.track.video_id] = it
-            base = getattr(it.track, "base", "")
-            if base:
-                self._latest_base[base] = it
-        self.batches.append(b)
-        self.batch_added.emit(b)
-        with self._cv:
-            self._queue.append(b)
-            self._cv.notify()
+        self._add_batch(b)
+        self._schedule(b)
         return b
+
+    def restore(self, resume: bool = True) -> int:
+        """queue.json dagi tugallanmagan partiyalarni tiklaydi. resume=False: kutayotganlar to'xtatilgan
+        holatda qoladi (foydalanuvchi ▶ bosadi). Qaytaradi: tiklangan elementlar soni."""
+        if self.store is None:
+            return 0
+        from .queue_store import track_from_dict
+        n = 0
+        for bd in self.store.load():
+            try:
+                items = []
+                for d in bd.get("items") or []:
+                    st = d.get("status") or ST_WAIT
+                    if st in (ST_RUN, ST_NET):
+                        st = ST_WAIT
+                    if st == ST_WAIT and not resume:
+                        st = ST_PAUSE
+                    items.append(Item(track=track_from_dict(d["track"]), number=d.get("number"), status=st,
+                                      message=d.get("message") or "", path=d.get("path") or "",
+                                      uid=d.get("uid") or uuid.uuid4().hex[:12]))
+                if not items or any(b.id == bd.get("id") for b in self.batches):
+                    continue
+                b = Batch(id=bd["id"], name=bd.get("name") or "MusicYukla", items=items, zip=bool(bd.get("zip")),
+                          numbering=bool(bd.get("numbering")), force=bool(bd.get("force")),
+                          out_dir=bd.get("out_dir") or self.out_dir(), kbps=int(bd.get("kbps") or 320),
+                          translit=bool(bd.get("translit")), max_len=int(bd.get("max_len") or 100),
+                          parallel=int(bd.get("parallel") or self.settings.get("parallel")),
+                          created=float(bd.get("created") or time.time()), zip_path=bd.get("zip_path") or "",
+                          target_dir=bd.get("target_dir") or "", staging=bd.get("staging") or "")
+            except (KeyError, TypeError, ValueError):
+                continue  # bitta buzilgan yozuv qolganlarini to'xtatmasin
+            n += sum(1 for it in items if it.status not in ST_FINAL)
+            b.finished = not any(it.status == ST_WAIT for it in items)
+            self._add_batch(b)
+            if not b.finished:
+                self._schedule(b)
+        self._persist()
+        return n
 
     def retry_failed(self, batch_id: str) -> Batch | None:
         b = self.get(batch_id)
@@ -475,27 +532,103 @@ class DownloadManager(QObject):
         failed = [it for it in b.items if it.status in (ST_ERR, ST_CANCEL)]
         if not failed:
             return None
+        with self._lock:
+            for it in failed:
+                it.status, it.progress, it.message = ST_WAIT, 0.0, ""
         for it in failed:
-            it.status, it.progress, it.message = ST_WAIT, 0.0, ""
             self.item_changed.emit(b.id, it.track.video_id)
-        b.cancel = threading.Event()
-        b.finished = False
-        self.batch_changed.emit(b.id)
-        with self._cv:
-            self._queue.append(b)
-            self._cv.notify()
+        self._schedule(b)
+        self._persist()
         return b
 
     def cancel(self, batch_id: str | None = None):
-        for b in self.batches:
+        """Bekor qilish: chala fayllar o'chiriladi."""
+        for b in list(self.batches):
             if batch_id is None or b.id == batch_id:
+                with self._lock:
+                    b.cancel.set()
+                    for it in b.items:
+                        self._stop_item(b, it, "cancel")
+        self._persist()
+
+    def cancel_item(self, batch_id: str, uid: str):
+        b, it = self._find(batch_id, uid)
+        if it is not None:
+            with self._lock:
+                self._stop_item(b, it, "cancel")
+            self._persist()
+
+    def pause_item(self, batch_id: str, uid: str):
+        b, it = self._find(batch_id, uid)
+        if it is not None:
+            with self._lock:
+                self._stop_item(b, it, "pause")
+            self._persist()
+
+    def resume_item(self, batch_id: str, uid: str):
+        b, it = self._find(batch_id, uid)
+        if it is None or it.status != ST_PAUSE:
+            return
+        with self._lock:
+            it.status, it.message = ST_WAIT, ""
+        self._emit_item(b, it, True)
+        self._schedule(b)
+
+    def pause_all(self):
+        for b in list(self.batches):
+            with self._lock:
+                for it in b.items:
+                    self._stop_item(b, it, "pause")
+        self._persist()
+
+    def resume_all(self):
+        for b in list(self.batches):
+            changed = False
+            with self._lock:
+                for it in b.items:
+                    if it.status == ST_PAUSE:
+                        it.status, it.message = ST_WAIT, ""
+                        changed = True
+            if changed:
+                for it in b.items:
+                    self.item_changed.emit(b.id, it.track.video_id)
+                self._schedule(b)
+        self._persist()
+
+    def shutdown(self, timeout: float = 6.0) -> bool:
+        """Dastur yopilmoqda: ishlayotganlar to'xtatiladi, lekin keyingi ochilishda davom etish uchun
+        "kutmoqda" bo'lib saqlanadi (.part qoladi). Qaytaradi: hammasi vaqtida to'xtadimi."""
+        with self._lock:
+            self._closing = True
+            for b in self.batches:
                 b.cancel.set()
+                for it in b.items:
+                    if it.owned or it.status in (ST_RUN, ST_NET):
+                        it.stop_reason = "shutdown"
+                        it.stop.set()
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and any(it.owned for b in self.batches for it in b.items):
+            time.sleep(0.05)
+        stopped = not any(it.owned for b in self.batches for it in b.items)
+        self.flush()
+        return stopped
+
+    def flush(self):
+        if self.store is not None:
+            try:
+                self.store.flush()
+            except OSError:
+                pass
 
     def get(self, batch_id: str) -> Batch | None:
         return next((b for b in self.batches if b.id == batch_id), None)
 
     def active(self) -> bool:
-        return any(not b.finished for b in self.batches)
+        """Hali yuklanayotgan yoki navbatda turgan element bormi (to'xtatilganlar hisobga olinmaydi)."""
+        return any(it.status in ST_PENDING for b in self.batches for it in b.items)
+
+    def has_paused(self) -> bool:
+        return any(it.status == ST_PAUSE for b in self.batches for it in b.items)
 
     def track_state(self, video_id: str) -> tuple[str, float, str] | None:
         """Ro'yxatlarda ko'rsatish uchun oxirgi holat."""
@@ -503,12 +636,69 @@ class DownloadManager(QObject):
         return (it.status, it.progress, it.message) if it else None
 
     def clear_finished(self):
-        self.batches = [b for b in self.batches if not b.finished]
+        self.batches = [b for b in self.batches if not (b.finished and b.complete)]
         alive = {id(it) for b in self.batches for it in b.items}
         self._latest = {k: v for k, v in self._latest.items() if id(v) in alive}
         self._latest_base = {k: v for k, v in self._latest_base.items() if id(v) in alive}
+        self._persist()
 
     # ------------------------------------------------------------ ichki
+    def _add_batch(self, b: Batch):
+        for it in b.items:
+            self._latest[it.track.video_id] = it
+            base = getattr(it.track, "base", "")
+            if base:
+                self._latest_base[base] = it
+        self.batches.append(b)
+        self.batch_added.emit(b)
+
+    def _find(self, batch_id: str, uid: str):
+        b = self.get(batch_id)
+        if b is None:
+            return None, None
+        return b, next((it for it in b.items if it.uid == uid), None)
+
+    def _schedule(self, b: Batch):
+        with self._lock:
+            if self._closing:
+                return
+            b.finished = False
+            if b.scheduled:
+                return  # ishlab turgan ishchilar yangi "kutmoqda" elementlarni o'zlari oladi
+            b.scheduled = True
+            b.cancel = threading.Event()
+        self.batch_changed.emit(b.id)
+        with self._cv:
+            self._queue.append(b)
+            self._cv.notify()
+        self._persist()
+
+    def _stop_item(self, b: Batch, it: Item, reason: str):
+        """_lock ostida chaqiriladi. Ishlayotgan bo'lsa - signal beradi, aks holda holatni darhol o'zgartiradi."""
+        if it.status in ST_FINAL:
+            return
+        if reason == "pause" and it.status == ST_PAUSE:
+            return
+        if it.owned:
+            it.stop_reason = reason
+            it.stop.set()
+            return
+        if reason == "cancel":
+            it.status, it.message, it.progress = ST_CANCEL, t("st_cancelled"), 0.0
+            self._remove_partial(it)
+        elif reason == "pause" and it.status == ST_WAIT:
+            it.status, it.message = ST_PAUSE, ""
+        self._emit_item(b, it, True)
+
+    @staticmethod
+    def _remove_partial(it: Item):
+        from .queue_store import item_workdir
+        shutil.rmtree(item_workdir(it.uid), ignore_errors=True)
+
+    def _persist(self):
+        if self.store is not None:
+            self.store.mark_dirty()
+
     def _emit_item(self, b: Batch, it: Item, force: bool = False):
         k = (b.id, it.track.video_id)
         now = time.monotonic()
@@ -516,6 +706,8 @@ class DownloadManager(QObject):
             self._last_emit[k] = now
             self.item_changed.emit(b.id, it.track.video_id)
             self.batch_changed.emit(b.id)
+        if force:
+            self._persist()
 
     def _loop(self):
         while True:
@@ -526,14 +718,44 @@ class DownloadManager(QObject):
             try:
                 self._run_batch(b)
             except Exception as e:  # kutilmagan xato: partiya yopilsin, ilova ishlayversin
-                for it in b.items:
-                    if it.status in (ST_WAIT, ST_RUN):
-                        it.status, it.message = ST_ERR, friendly(e)
-            b.finished = True
+                with self._lock:
+                    for it in b.items:
+                        if it.status in ST_PENDING:
+                            it.status, it.message = ST_ERR, friendly(e)
+                        it.owned = False
+                    b.scheduled = False
+            with self._lock:
+                b.finished = not any(it.status in ST_PENDING for it in b.items)
+            self._persist()
             self.batch_changed.emit(b.id)
-            self.batch_finished.emit(b.id)
+            if not self._closing:
+                self.batch_finished.emit(b.id)
+
+    def _claim(self, b: Batch) -> Item | None:
+        with self._lock:
+            if self._closing or b.cancel.is_set():
+                return None
+            for it in b.items:
+                if it.status == ST_WAIT and not it.owned:
+                    it.owned = True
+                    it.stop = threading.Event()
+                    it.stop_reason = ""
+                    return it
+        return None
+
+    def _finish_stop(self, b: Batch, it: Item):
+        reason = it.stop_reason or ("shutdown" if self._closing else "cancel")
+        with self._lock:
+            if reason == "pause":
+                it.status, it.message = ST_PAUSE, ""
+            elif reason == "shutdown":
+                it.status, it.message = ST_WAIT, ""
+            else:
+                it.status, it.message, it.progress = ST_CANCEL, t("st_cancelled"), 0.0
+                self._remove_partial(it)
 
     def _run_batch(self, b: Batch):
+        from .queue_store import item_workdir
         safe_name = sanitize_filename(b.name, 80, b.translit) or "MusicYukla"
         if b.zip:
             if not b.staging:
@@ -547,24 +769,21 @@ class DownloadManager(QObject):
         except OSError as e:
             raise UserError(t("err_folder", path=dest, err=str(e))) from e
 
-        todo = [it for it in b.items if it.status == ST_WAIT]
         total_numbered = sum(1 for it in b.items if it.number)
         width = max(2, len(str(total_numbered or 1)))
-        new_files: list[str] = []
-        lock = threading.Lock()
         gate = _Gate(b.parallel)
         outdated_sent = [False]
 
-        def cancelled(it):
-            it.status, it.message = ST_CANCEL, t("st_cancelled")
-            self._emit_item(b, it, True)
-
-        def work(it: Item):
+        def handle(it: Item):
             attempt = 0
             while True:
+                if it.stop.is_set():
+                    return self._finish_stop(b, it)
                 if not gate.acquire(b.cancel):
-                    return cancelled(it)
-                it.status, it.progress, it.message = ST_RUN, 0.01, ""
+                    if not it.stop.is_set():
+                        it.stop_reason = it.stop_reason or ("shutdown" if self._closing else "cancel")
+                    return self._finish_stop(b, it)
+                it.status, it.progress, it.message = ST_RUN, max(it.progress, 0.01), ""
                 self._emit_item(b, it, True)
 
                 def prog(x):
@@ -572,26 +791,31 @@ class DownloadManager(QObject):
                     self._emit_item(b, it)
 
                 err = None
+                stopped = False
                 try:
                     path, fresh = self._processor(
                         it.track, dest, kbps=b.kbps, number=it.number,
                         total=total_numbered or None, width=width, translit=b.translit,
-                        max_len=b.max_len, force=b.force, cancel=b.cancel, progress=prog)
+                        max_len=b.max_len, force=b.force, cancel=it.stop, progress=prog,
+                        workdir=item_workdir(it.uid))
                     it.path, it.progress = path, 1.0
                     it.status = ST_DONE
                     it.message = "" if fresh else t("st_exists")
                     self.history.add(it.track, path if not b.zip else b.out_dir)
-                    with lock:
-                        new_files.append(path)
                     self.history_changed.emit()
                 except Cancelled:
-                    it.status, it.message = ST_CANCEL, t("st_cancelled")
+                    stopped = True
                 except Exception as e:
-                    err = e
+                    if it.stop.is_set():
+                        stopped = True
+                    else:
+                        err = e
                 finally:
                     gate.release()
+                if stopped:
+                    return self._finish_stop(b, it)
 
-                if err is not None and is_throttle(err) and attempt < THROTTLE_RETRIES and not b.cancel.is_set():
+                if err is not None and is_throttle(err) and attempt < THROTTLE_RETRIES:
                     # YouTube cheklovi: hamma sekinlashadi, shu qo'shiq kutib qayta uriniladi
                     attempt += 1
                     import random
@@ -601,26 +825,48 @@ class DownloadManager(QObject):
                     if gate.limit != old:
                         self.throttled.emit(b.id, gate.limit)
                     it.status, it.progress = ST_WAIT, 0.0
-                    while not b.cancel.is_set() and time.monotonic() < until:
+                    while not it.stop.is_set() and time.monotonic() < until:
                         it.message = t("st_throttle", s=int(until - time.monotonic()) + 1, n=attempt,
                                        total=THROTTLE_RETRIES)
                         self._emit_item(b, it, True)
-                        b.cancel.wait(1.0)
+                        it.stop.wait(1.0)
                     continue
                 if err is not None:
                     it.status, it.message = ST_ERR, friendly(err)
                     if is_outdated(err) and not outdated_sent[0]:
                         outdated_sent[0] = True
                         self.ytdlp_outdated.emit(it.message)
-                self._emit_item(b, it, True)
                 return
 
-        if todo:
-            with ThreadPoolExecutor(max_workers=max(1, b.parallel)) as ex:
-                list(ex.map(work, todo))
+        def worker():
+            while True:
+                it = self._claim(b)
+                if it is None:
+                    return
+                try:
+                    handle(it)
+                finally:
+                    with self._lock:
+                        it.owned = False
+                    self._emit_item(b, it, True)
 
-        if b.zip:
-            files = [f for f in new_files if os.path.isfile(f) and f != b.zip_path]
+        while True:
+            threads = [threading.Thread(target=worker, daemon=True, name=f"dl-{b.id}-{i}")
+                       for i in range(max(1, b.parallel))]
+            for th in threads:
+                th.start()
+            for th in threads:
+                th.join()
+            with self._lock:
+                again = (not self._closing and not b.cancel.is_set()
+                         and any(it.status == ST_WAIT and not it.owned for it in b.items))
+                if not again:
+                    b.scheduled = False
+                    break
+
+        if b.zip and b.complete:
+            files = [it.path for it in b.items if it.status == ST_DONE and it.path and b.staging
+                     and os.path.dirname(it.path) == b.staging and os.path.isfile(it.path)]
             if files:
                 if not b.zip_path:
                     b.zip_path = unique_path(os.path.join(b.out_dir, safe_name + ".zip"))

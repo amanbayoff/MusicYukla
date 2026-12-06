@@ -32,6 +32,14 @@ def cache_dir() -> str:
     return path
 
 
+def partial_dir() -> str:
+    """Chala yuklashlar (.part va oraliq fayllar) shu yerda, har element uchun alohida papka."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache")
+    path = os.path.join(base, APP_NAME, "partial")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
 def _exe(name: str) -> str:
     return name + ".exe" if os.name == "nt" else name
 

@@ -237,8 +237,10 @@ STRINGS: dict[str, dict[str, str]] = {
                     "ru": "YouTube вернул неожиданный ответ. Повторите позже или обновите yt-dlp."},
     "err_unknown": {"uz": "Xato: {msg}", "ru": "Ошибка: {msg}"},
     "ok": {"uz": "OK", "ru": "OK"},
-    "quit_q": {"uz": "Yuklashlar davom etmoqda. Bekor qilib chiqasizmi?",
-               "ru": "Идут загрузки. Отменить и выйти?"},
+    "quit_q": {"uz": "Yuklashlar davom etmoqda. Chiqsangiz, ular to'xtatiladi va keyingi ochilishda qolgan joyidan davom etadi. Chiqasizmi?",
+               "ru": "Идут загрузки. При выходе они будут приостановлены и продолжатся с того же места при следующем запуске. Выйти?"},
+    "s_behavior": {"uz": "Yuklashlar", "ru": "Загрузки"},
+    "s_auto_resume": {"uz": "Ochilganda tugallanmagan yuklashlarni davom ettirish", "ru": "Продолжать незавершённые загрузки при запуске"},
     "yes": {"uz": "Ha", "ru": "Да"},
     "no": {"uz": "Yo'q", "ru": "Нет"},
 }

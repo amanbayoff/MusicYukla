@@ -408,7 +408,9 @@ def _download_image(m: Media, workdir: str, cancel, progress) -> str:
 
 def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | None = None,
                   total: int | None = None, width: int = 2, translit: bool = False, max_len: int = 100,
-                  force: bool = False, cancel: threading.Event | None = None, progress=None) -> tuple[str, bool]:
+                  force: bool = False, cancel: threading.Event | None = None, progress=None,
+                  workdir: str | None = None) -> tuple[str, bool]:
+    """workdir berilsa (navbat elementi papkasi): .part dan davom etadi, xatoda chala fayllar qoladi."""
     from .downloader import Cancelled, fetch_cover, to_mp3, write_tags
     import yt_dlp
 
@@ -420,8 +422,10 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
     title = title or m.title or "media"
     artist = m.uploader if (mode == "audio" and m.uploader and " - " not in title) else ""
     os.makedirs(dest_dir, exist_ok=True)
-    work = os.path.join(cache_dir(), "work", f"m-{uuid.uuid4().hex[:8]}")
+    own = workdir is None
+    work = workdir or os.path.join(cache_dir(), "work", f"m-{uuid.uuid4().hex[:8]}")
     os.makedirs(work, exist_ok=True)
+    ok = False
 
     def p(x):
         if progress:
@@ -441,7 +445,7 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
                         p(0.02 + 0.8 * min(1.0, d.get("downloaded_bytes", 0) / tot))
 
             ydl_o = _ydl_opts(outtmpl=os.path.join(work, "media.%(ext)s"), progress_hooks=[hook],
-                              overwrites=True, noplaylist=True)
+                              overwrites=False, continuedl=True, noplaylist=True)
             afmt = o.get("afmt", "mp3")
             akbps = int(o.get("kbps") or kbps)
             if mode == "video":
@@ -487,7 +491,9 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
                 raise RuntimeError("downloaded file not found")
             if mode == "audio" and afmt == "mp3":
                 p(0.86)
-                mp3 = os.path.join(work, "out.mp3")
+                conv = os.path.join(work, "conv")  # uzilsa faqat konvertatsiya qayta bajariladi
+                os.makedirs(conv, exist_ok=True)
+                mp3 = os.path.join(conv, "out.mp3")
                 to_mp3(src, mp3, akbps, cancel)
                 covers = [m.thumb, m.image_url]
                 if m.extractor == "youtube" and m.base.startswith("youtube:"):
@@ -505,9 +511,11 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
         shutil.move(src, final + ".part")
         os.replace(final + ".part", final)
         p(1.0)
+        ok = True
         return final, True
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if own or ok:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def batch_name_for(items: list[Media], fallback: str) -> str:

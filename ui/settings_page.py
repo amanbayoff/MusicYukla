@@ -88,6 +88,18 @@ class SettingsPage(ScrollPage):
             defaults.addWidget(cb)
         form.addRow(t("s_defaults"), defaults)
 
+        # yuklashlar va dastur xatti-harakati (har biri standart qiymati bilan config.DEFAULTS da)
+        behavior = QVBoxLayout()
+        behavior.setSpacing(8)
+        self.cbs: dict[str, QCheckBox] = {}
+        for key, text in self.behavior_options():
+            cb = QCheckBox(text)
+            cb.setChecked(bool(s.get(key)))
+            cb.toggled.connect(lambda on, k=key: self._behavior(k, bool(on)))
+            behavior.addWidget(cb)
+            self.cbs[key] = cb
+        form.addRow(t("s_behavior"), behavior)
+
         formw = QWidget()
         formw.setLayout(form)
         formw.setMaximumWidth(900)
@@ -132,6 +144,13 @@ class SettingsPage(ScrollPage):
         self.lay.addWidget(label(f"{APP_NAME} {APP_VERSION} · Python · PySide6 · yt-dlp · ytmusicapi · ffmpeg · mutagen",
                                  "Small"))
         self.lay.addStretch(1)
+
+    @staticmethod
+    def behavior_options() -> list[tuple[str, str]]:
+        return [("auto_resume", t("s_auto_resume"))]
+
+    def _behavior(self, key: str, on: bool):
+        self.ctx.settings.set(key, on)
 
     def _cookies(self, i):
         from app import downloader

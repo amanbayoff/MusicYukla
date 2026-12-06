@@ -9,6 +9,10 @@ from .textutil import clean_title, track_key
 # holatlar
 ST_NONE, ST_WAIT, ST_RUN, ST_DONE, ST_ERR, ST_SKIP, ST_CANCEL = (
     "", "wait", "run", "done", "error", "skip", "cancel")
+ST_PAUSE = "pause"   # foydalanuvchi to'xtatgan: o'zi boshlanmaydi, .part saqlanadi
+ST_NET = "net"       # internet kutilmoqda: aloqa qaytgach o'zi davom etadi
+ST_FINAL = (ST_DONE, ST_ERR, ST_SKIP, ST_CANCEL)       # tugagan
+ST_PENDING = (ST_WAIT, ST_RUN, ST_NET)                  # hali ishlanadi
 
 
 @dataclass

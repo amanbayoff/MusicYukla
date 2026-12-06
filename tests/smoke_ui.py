@@ -86,7 +86,8 @@ ImageLoader.instance().hook = fake_pix
 attempts = {}
 
 
-def fake_processor(track, dest, *, kbps, number, total, width, translit, max_len, force, cancel, progress):
+def fake_processor(track, dest, *, kbps, number, total, width, translit, max_len, force, cancel, progress,
+                   workdir=None):
     from app.textutil import make_filename
     for i in range(5):
         if cancel.is_set():
@@ -402,6 +403,14 @@ check(win3.update_bar.mode == "restart" and win3.update_bar.isVisible(), "yt-dlp
 win.close()
 win = win3
 ctx.ytdlp_pending = ""
+
+# ---------------- Sozlamalar: yuklashlar xatti-harakati
+cbs = win.settings_page.cbs
+check(cbs.get("auto_resume") is not None and cbs["auto_resume"].isChecked(),
+      "Sozlama: ochilganda tugallanmaganlarni davom ettirish (standart yoqilgan)")
+cbs["auto_resume"].setChecked(False)
+check(ctx.settings.get("auto_resume") is False, "Sozlama: davom ettirish o'chirildi va saqlandi")
+cbs["auto_resume"].setChecked(True)
 
 print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
 win._force_close = True

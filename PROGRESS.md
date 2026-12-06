@@ -20,7 +20,7 @@ Qoidalar:
 ## Bandlar
 
 - [x] 0. Saqlash tizimi: git (winget bilan o'rnatildi), .gitignore, "asos" commit, shu fayl.
-- [ ] 1. Navbatni saqlash (queue.json, atomik), ochilishda avtomatik davom (sozlama), chala fayllar
+- [x] 1. Navbatni saqlash (queue.json, atomik), ochilishda avtomatik davom (sozlama), chala fayllar
       `%LOCALAPPDATA%\MusicYukla\partial`, .part dan davom, eskirgan havola, MP3 qadamini alohida qayta bajarish,
       7 kundan eski chala fayllarni tozalash.
 - [ ] 2. ⏸/▶ har elementda, "Hammasini to'xtatish/davom ettirish", "Bekor qilish"; to'xtatishda .part qoladi,
@@ -41,3 +41,8 @@ Qoidalar:
 
 ### 0
 Git kompyuterda yo'q edi: `winget install Git.Git` bilan o'rnatildi (2.56.1). Asos commit: f8c56fc.
+
+### 1
+Navbat `app\queue_store.py` (atomik yozish, fonda 0.3 s oraliq), `DownloadManager` qayta qurildi: har elementda
+uid, o'z to'xtatish signali va sababi (pause/cancel/shutdown); yopilishda bekor qilinmaydi, "kutmoqda" bo'lib saqlanadi.
+.part dan davom va "faqat konvertatsiya qayta" `tests\test_queue.py` da haqiqiy yt-dlp+ffmpeg+Range server bilan isbotlangan.

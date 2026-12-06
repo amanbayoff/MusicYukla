@@ -347,15 +347,14 @@ class MainWindow(QMainWindow):
         restart = getattr(self.app_ctx, "restart", None)
         if restart:
             self._force_close = True
-            self.manager.cancel(None)
-            restart()
+            restart()  # navbatni saqlaydi, chalalarni to'xtatadi (bekor qilmaydi), keyin qayta ochadi
 
     def closeEvent(self, e):
         if self.manager.active() and not getattr(self, "_force_close", False):
             if not ask(self, "MusicYukla", t("quit_q")):
                 e.ignore()
                 return
-            self.manager.cancel(None)
+        # yuklashlar bekor qilinmaydi: dastur chiqayotganda (aboutToQuit) navbat saqlanib to'xtatiladi
         self.player.stop()
         self.watch.stop()
         super().closeEvent(e)
