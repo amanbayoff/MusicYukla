@@ -312,7 +312,7 @@ class MainWindow(QMainWindow):
         running = [b for b in self.manager.batches if not b.finished]
         txt = "  " + t("nav_downloads")
         if running:
-            left = sum(1 for b in running for it in b.items if it.status in ("wait", "run"))
+            left = sum(1 for b in running for it in b.items if it.status in ("wait", "run", "net"))
             txt += f"  ({left})"
         self.nav_btns[DOWNLOADS].setText(txt)
 
@@ -320,6 +320,9 @@ class MainWindow(QMainWindow):
         b = self.manager.get(bid)
         self._update_dl_badge()
         if not b:
+            return
+        if not b.complete:  # to'xtatilganlari bor: partiya hali tugamagan, xabar chiqmaydi
+            self.refresh_lists()
             return
         c = b.counts()
         self.toast(t("finished_toast", name=b.name, done=c["done"], err=c["error"]), error=c["error"] > 0)

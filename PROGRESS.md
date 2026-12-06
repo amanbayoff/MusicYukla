@@ -23,7 +23,7 @@ Qoidalar:
 - [x] 1. Navbatni saqlash (queue.json, atomik), ochilishda avtomatik davom (sozlama), chala fayllar
       `%LOCALAPPDATA%\MusicYukla\partial`, .part dan davom, eskirgan havola, MP3 qadamini alohida qayta bajarish,
       7 kundan eski chala fayllarni tozalash.
-- [ ] 2. ⏸/▶ har elementda, "Hammasini to'xtatish/davom ettirish", "Bekor qilish"; to'xtatishda .part qoladi,
+- [x] 2. ⏸/▶ har elementda, "Hammasini to'xtatish/davom ettirish", "Bekor qilish"; to'xtatishda .part qoladi,
       bekor qilishda o'chadi; to'xtatilgan holat queue.json da; YouTube cheklovi kutishida ham ⏸ ishlaydi.
 - [ ] 3. Internet uzilishi va uyqu: "Internet kutilmoqda" (15–30 s tekshiruv), urinishlar sarflanmaydi,
       haqiqiy xato avvalgidek "xato".
@@ -46,3 +46,7 @@ Git kompyuterda yo'q edi: `winget install Git.Git` bilan o'rnatildi (2.56.1). As
 Navbat `app\queue_store.py` (atomik yozish, fonda 0.3 s oraliq), `DownloadManager` qayta qurildi: har elementda
 uid, o'z to'xtatish signali va sababi (pause/cancel/shutdown); yopilishda bekor qilinmaydi, "kutmoqda" bo'lib saqlanadi.
 .part dan davom va "faqat konvertatsiya qayta" `tests\test_queue.py` da haqiqiy yt-dlp+ffmpeg+Range server bilan isbotlangan.
+### 2
+Yuklashlar sahifasida har qatorda ⏸/▶, alohida qatorda "Hammasini to'xtatish/davom ettirish/bekor qilish (tasdiq bilan)".
+To'xtatilganlar queue.json da `pause`, qayta ochilganda o'zi boshlanmaydi; cheklov kutishida ⏸ 1 s ichida ishlaydi.
+Yo'l-yo'lakay: uzun statistika (ZIP yo'li) kartani kengaytirib yuborardi - endi qatorga o'raladi.

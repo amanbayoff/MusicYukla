@@ -11,14 +11,14 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QHeaderView,
                                QVBoxLayout, QWidget)
 
 from app.i18n import t
-from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_RUN, ST_SKIP, ST_WAIT
+from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP, ST_WAIT
 
 from .pages import ScrollPage
 from .theme import C
-from .widgets import ask, button, label
+from .widgets import ask, button, label, refresh_icon
 
 _ST_KEY = {ST_WAIT: "st_wait", ST_RUN: "st_run", ST_DONE: "st_done", ST_ERR: "st_error",
-           ST_SKIP: "st_skip", ST_CANCEL: "st_cancel"}
+           ST_SKIP: "st_skip", ST_CANCEL: "st_cancel", ST_PAUSE: "st_pause", ST_NET: "st_net"}
 
 
 def open_folder(path: str):
@@ -42,7 +42,7 @@ class BatchCard(QFrame):
         self.state = label("", "Muted")
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
-        self.stats = label("", "Small")
+        self.stats = label("", "Small", wrap=True)  # ZIP yo'li uzun bo'lishi mumkin: kartani kengaytirmasin
         self.btn_cancel = button(t("cancel"))
         self.btn_retry = button(t("retry_failed"))
         self.btn_open = button(t("open_folder"), "Primary", "folder")
@@ -50,8 +50,8 @@ class BatchCard(QFrame):
         self.errors.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         self.tree = QTreeWidget()
-        self.tree.setColumnCount(3)
-        self.tree.setHeaderLabels(["#", t("songs"), ""])
+        self.tree.setColumnCount(4)
+        self.tree.setHeaderLabels(["#", t("songs"), "", ""])
         self.tree.setRootIsDecorated(False)
         self.tree.setUniformRowHeights(True)
         hdr = self.tree.header()
@@ -60,11 +60,19 @@ class BatchCard(QFrame):
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
         self.tree.setColumnWidth(2, 260)
+        hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        self.tree.setColumnWidth(3, 44)
         self.items: dict[str, QTreeWidgetItem] = {}
+        self.toggles: dict[str, object] = {}   # video_id -> ⏸/▶ tugmasi
         for i, it in enumerate(batch.items, 1):
-            row = QTreeWidgetItem([str(i), f"{it.track.artist_text} - {it.track.title}", ""])
+            row = QTreeWidgetItem([str(i), f"{it.track.artist_text} - {it.track.title}", "", ""])
             self.items[it.track.video_id] = row
             self.tree.addTopLevelItem(row)
+            tb = button("", "Icon", "pause", tooltip=t("pause"))
+            tb.setFixedSize(32, 26)
+            tb.clicked.connect(lambda _=False, x=it: self._toggle(x))
+            self.tree.setItemWidget(row, 3, tb)
+            self.toggles[it.track.video_id] = tb
         self.tree.setFixedHeight(min(300, 34 + 30 * len(batch.items)))
         self.tree.setVisible(True)
         self.btn_toggle = button("▾", "Link")
@@ -95,6 +103,12 @@ class BatchCard(QFrame):
             self.update_item(it.track.video_id)
         self.update_batch()
 
+    def _toggle(self, it):
+        if it.status == ST_PAUSE:
+            self.manager.resume_item(self.batch.id, it.uid)
+        else:
+            self.manager.pause_item(self.batch.id, it.uid)
+
     def _toggle_tree(self):
         self.tree.setVisible(not self.tree.isVisible())
         self.btn_toggle.setText("▾" if self.tree.isVisible() else "▸")
@@ -116,17 +130,32 @@ class BatchCard(QFrame):
         row.setText(2, txt)
         row.setToolTip(2, it.message or txt)
         row.setToolTip(1, it.path or "")
-        col = {ST_DONE: C["ok"], ST_ERR: C["err"], ST_RUN: C["text"]}.get(it.status, C["text2"])
+        col = {ST_DONE: C["ok"], ST_ERR: C["err"], ST_RUN: C["text"], ST_NET: C["text"]}.get(it.status, C["text2"])
         row.setForeground(2, QColor(col))
+        tb = self.toggles.get(video_id)
+        if tb is not None:
+            paused = it.status == ST_PAUSE
+            tb.setVisible(it.status not in ST_FINAL)
+            if tb.property("icon_name") != ("play" if paused else "pause"):
+                tb.setProperty("icon_name", "play" if paused else "pause")
+                tb.setToolTip(t("resume" if paused else "pause"))
+                refresh_icon(tb)
 
     def update_batch(self):
         b = self.batch
         c = b.counts()
         self.bar.setValue(int(b.overall() * 1000))
         self.stats.setText(t("batch_stats", done=c[ST_DONE], total=b.total, err=c[ST_ERR], skip=c[ST_SKIP]))
-        self.state.setText(t("batch_done") if b.finished else t("batch_running"))
+        pending = any(x.status in ST_PENDING for x in b.items)
+        paused = c[ST_PAUSE]
+        if pending:
+            self.state.setText(t("batch_running"))
+        elif paused:
+            self.state.setText(t("batch_paused", n=paused))
+        else:
+            self.state.setText(t("batch_done"))
         failed = [x for x in b.items if x.status in (ST_ERR, ST_CANCEL)]
-        self.btn_cancel.setVisible(not b.finished)
+        self.btn_cancel.setVisible(not b.complete)
         self.btn_retry.setVisible(b.finished and bool(failed))
         self.btn_open.setVisible(b.finished and c[ST_DONE] > 0)
         errs = [x for x in b.items if x.status == ST_ERR]
@@ -160,13 +189,23 @@ class DownloadsPage(ScrollPage):
             tabs.addWidget(b)
         self.tab_q.setChecked(True)
         tabs.addStretch(1)
+        self.btn_pause_all = button(t("pause_all"), None, "pause")
+        self.btn_resume_all = button(t("resume_all"), None, "play")
         self.btn_cancel_all = button(t("cancel_all"))
         self.btn_clear = button(t("clear_finished"))
         self.btn_folder = button(t("open_folder"), None, "folder")
         self.btn_clear_hist = button(t("clear_history"))
-        for b in (self.btn_cancel_all, self.btn_clear, self.btn_folder, self.btn_clear_hist):
+        for b in (self.btn_folder, self.btn_clear_hist):
             tabs.addWidget(b)
         self.lay.addLayout(tabs)
+        # navbat amallari alohida qatorda (bitta qatorga sig'maydi va sahifani kengaytirib yuboradi)
+        self.qactions = QWidget()
+        qa = QHBoxLayout(self.qactions)
+        qa.setContentsMargins(0, 0, 0, 0)
+        for b in (self.btn_pause_all, self.btn_resume_all, self.btn_cancel_all, self.btn_clear):
+            qa.addWidget(b)
+        qa.addStretch(1)
+        self.lay.addWidget(self.qactions)
 
         self.stack = QStackedWidget()
         # navbat
@@ -195,7 +234,9 @@ class DownloadsPage(ScrollPage):
         self.lay.addWidget(self.stack, 1)
 
         self.grp.idClicked.connect(self._tab)
-        self.btn_cancel_all.clicked.connect(lambda: self.manager.cancel(None))
+        self.btn_cancel_all.clicked.connect(self._cancel_all)
+        self.btn_pause_all.clicked.connect(self.manager.pause_all)
+        self.btn_resume_all.clicked.connect(self.manager.resume_all)
         self.btn_clear.clicked.connect(self._clear_finished)
         self.btn_folder.clicked.connect(lambda: open_folder(self._ensure_dir()))
         self.btn_clear_hist.clicked.connect(self._clear_history)
@@ -219,8 +260,7 @@ class DownloadsPage(ScrollPage):
         self.stack.setCurrentIndex(i)
         self.tab_q.setChecked(i == 0)
         self.tab_h.setChecked(i == 1)
-        self.btn_cancel_all.setVisible(i == 0)
-        self.btn_clear.setVisible(i == 0)
+        self.qactions.setVisible(i == 0)
         self.btn_clear_hist.setVisible(i == 1)
         if i == 1:
             self._fill_history()
@@ -240,6 +280,10 @@ class DownloadsPage(ScrollPage):
         c = self.cards.get(bid)
         if c:
             c.update_batch()
+
+    def _cancel_all(self):
+        if ask(self, t("cancel_all"), t("cancel_all_q")):
+            self.manager.cancel(None)
 
     def _clear_finished(self):
         self.manager.clear_finished()

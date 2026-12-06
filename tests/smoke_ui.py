@@ -404,6 +404,40 @@ win.close()
 win = win3
 ctx.ytdlp_pending = ""
 
+# ---------------- Yuklashlar: ⏸/▶
+from app.downloader import Batch, Item  # noqa: E402
+from app.models import ST_DONE as _DONE, ST_PAUSE as _PAUSE, Track as _Track  # noqa: E402
+
+pb = Batch(id="pausedb", name="To'xtatilgan partiya",
+           items=[Item(track=_Track(video_id=f"p{i}", title=f"Pauza {i}", artists=["Bojalar"]), status=_PAUSE)
+                  for i in range(3)],
+           zip=False, numbering=False, force=False, out_dir=os.path.join(TMP, "Music"), kbps=320,
+           translit=False, max_len=100, parallel=2, finished=True)
+ctx.manager._add_batch(pb)
+win.show_page(DOWNLOADS)
+win.downloads._tab(0)
+pump(150)
+card = win.downloads.cards.get("pausedb")
+from app.i18n import t as _t  # noqa: E402
+check(card is not None and card.state.text() == _t("batch_paused", n=3), "Yuklashlar: to'xtatilgan partiya kartasi")
+tb = card.toggles["p0"]
+check(tb.isVisible() and tb.property("icon_name") == "play", "Yuklashlar: to'xtatilgan elementda ▶ tugmasi")
+check(win.downloads.btn_pause_all.isVisible() and win.downloads.btn_resume_all.isVisible(),
+      "Yuklashlar: 'Hammasini to'xtatish' va 'Hammasini davom ettirish'")
+shot("26_downloads_paused")
+tb.click()
+wait(lambda: pb.items[0].status == _DONE, name="resume one")
+pump(100)
+check(pb.items[0].status == _DONE and pb.items[1].status == _PAUSE, "Yuklashlar: ▶ faqat shu elementni davom ettirdi")
+check(not card.toggles["p0"].isVisible(), "Yuklashlar: tugagan elementda tugma yashirildi")
+win.downloads.btn_resume_all.click()
+wait(lambda: pb.complete, name="resume all")
+check(pb.complete and all(it.status == _DONE for it in pb.items), "Yuklashlar: hammasini davom ettirish")
+win.theme.toggle()
+pump(100)
+shot("27_downloads_light")
+win.theme.toggle()
+
 # ---------------- Sozlamalar: yuklashlar xatti-harakati
 cbs = win.settings_page.cbs
 check(cbs.get("auto_resume") is not None and cbs["auto_resume"].isChecked(),
