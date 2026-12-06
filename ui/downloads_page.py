@@ -69,6 +69,7 @@ class BatchCard(QFrame):
             self.items[it.track.video_id] = row
             self.tree.addTopLevelItem(row)
             tb = button("", "Icon", "pause", tooltip=t("pause"))
+            tb.setAccessibleName(t("pause"))
             tb.setFixedSize(32, 26)
             tb.clicked.connect(lambda _=False, x=it: self._toggle(x))
             self.tree.setItemWidget(row, 3, tb)
@@ -139,6 +140,7 @@ class BatchCard(QFrame):
             if tb.property("icon_name") != ("play" if paused else "pause"):
                 tb.setProperty("icon_name", "play" if paused else "pause")
                 tb.setToolTip(t("resume" if paused else "pause"))
+                tb.setAccessibleName(t("resume" if paused else "pause"))
                 refresh_icon(tb)
 
     def update_batch(self):

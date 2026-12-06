@@ -64,7 +64,8 @@ def batch_to_dict(b) -> dict:
         st = it.status
         if st in (ST_RUN, ST_NET):  # ishlayotgani to'xtagan bo'lsa ham keyingi safar davom etadi
             st = ST_WAIT
-        items.append({"uid": it.uid, "status": st, "number": it.number, "path": it.path,
+        items.append({"uid": it.uid, "status": st, "live": it.status, "progress": round(it.progress, 3),
+                      "number": it.number, "path": it.path,
                       "message": it.message if st not in (ST_WAIT,) else "",
                       "track": track_to_dict(it.track)})
     d["items"] = items

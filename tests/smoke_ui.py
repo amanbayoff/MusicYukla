@@ -395,6 +395,13 @@ check(not win.settings_page.btn_restart.isHidden(), "yt-dlp: sozlamalarda ham qa
 win.update_bar.btn_restart.click()
 pump(50)
 check(restarted == [1], "yt-dlp: tugma ilovani qayta ishga tushiradi")
+# yuklash ketayotganda ham tasdiq oynasisiz (modal oyna bo'lsa test shu yerda osilib qolardi)
+_orig_active = ctx.manager.active
+ctx.manager.active = lambda: True
+win.update_bar.btn_restart.click()
+pump(50)
+ctx.manager.active = _orig_active
+check(restarted == [1, 1], "yt-dlp: yuklashlar ketayotganda ham tasdiqsiz qayta ishga tushadi")
 win._force_close = False
 # oyna qayta qurilsa (til o'zgarsa) ham panel saqlanadi
 win3 = MainWindow(ctx)

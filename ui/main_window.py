@@ -394,8 +394,7 @@ class MainWindow(QMainWindow):
         self.update_bar.show_restart(ver)
 
     def restart_app(self):
-        if self.manager.active() and not ask(self, "MusicYukla", t("quit_q")):
-            return
+        # tasdiq so'ralmaydi: hech narsa yo'qolmaydi - navbat saqlanadi, chala yuklashlar yangi jarayonda davom etadi
         restart = getattr(self.app_ctx, "restart", None)
         if restart:
             self._force_close = True

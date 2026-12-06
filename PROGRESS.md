@@ -33,7 +33,7 @@ Qoidalar:
       sekinlashish va 3 qo'shiqda LUFS oldin -> keyin o'lchovi.
 - [x] 7. Bildirishnoma: partiya tugaganda, oyna orqada bo'lsa Windows bildirishnomasi; bosilsa "Yuklashlar";
       oldinda bo'lsa ichki xabar; sozlamada o'chiriladi.
-- [ ] 8. Haqiqiy sinovlar: majburiy yopish (.part baytlari), internet uzilishi, ⏸/▶ + qayta ochish,
+- [x] 8. Haqiqiy sinovlar: majburiy yopish (.part baytlari), internet uzilishi, ⏸/▶ + qayta ochish,
       qayta ishga tushirish, YouTube 10 qo'shiq yopib-ochish.
 - [ ] 9. Yakun: 1.1.0, README, to'liq tsikl (1.0 ustidan o'rnatish, sozlama/tarix saqlanishi), ochilish vaqti, hisobot.
 
@@ -77,3 +77,11 @@ Odatiy qo'shiqda +0.7-0.9 s (~10 s li yuklashga ~7%); tinch/cho'qqili yozuvlarda
 `ui\notifier.py` (QSystemTrayIcon.showMessage = Windows bildirishnomasi; bosish -> oyna oldinga + "Yuklashlar").
 Faqat partiya to'liq tugaganda (to'xtatilganlari bo'lsa chiqmaydi), faqat joriy oyna; oyna oldinda -> ichki xabar.
 Haqiqiy platformada tepsi mavjud va showMessage xatosiz; ekrandagi ko'rinishi va bosish qo'lda tekshirilmagan.
+### 8
+Skriptlar `tests\real\` da. Hammasi haqiqiy `main.py` jarayoni bilan (dev rejim, yig'ilgan .exe emas):
+- Majburiy o'ldirish: .part 524 715 da o'ldirildi -> qayta ochilganda Range 524715- , 2-seansda 927 699 bayt (+8 KB tekshiruv), fayl 1 452 414.
+- Internet: server o'chirildi -> ~32 s da "Internet kutilmoqda", 20 s xato bo'lmadi -> server qaytgach 12 s da Range 421669- bilan davom.
+- ⏸/▶: ⏸ (30%) -> yopish -> qayta ochishda 12 s to'xtatilgan qoldi (serverga 0 so'rov) -> ▶ -> Range 619681- bilan tugadi.
+- Qayta ishga tushirish: TOPILGAN XATO - yuklash ketayotganda "Chiqasizmi?" modal oynasi restartni to'sib qo'yardi; olib tashlandi.
+  Keyin: eski jarayon ~1 s da chiqdi, 2 element wait + .part, yangi jarayon (auto_resume o'chiq) ikkalasini Range bilan davom ettirdi.
+- YouTube 10 qo'shiq: 3 tasidan keyin yopildi (7 wait), qayta ochilgach 10/10, 320 kbps, muqova, -14±1 LUFS, takrorsiz.
