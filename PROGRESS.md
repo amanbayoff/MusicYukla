@@ -1,0 +1,43 @@
+# MusicYukla 1.1.0 — ish rejasi va holati
+
+## Qayta boshlash bo'yicha ko'rsatma
+
+Shu faylni va `git log --oneline -20` ni o'qi. `git status` da chala o'zgarish bo'lsa, tekshir
+(testlar o'tadimi, band tugaganmi) va birinchi bajarilmagan (`[ ]` yoki `[~]`) banddan davom et.
+Xotiraga tayanma: haqiqiy holat — shu fayl va git.
+
+Belgilar: `[ ]` boshlanmagan, `[~]` jarayonda, `[x]` tugagan (testlar o'tgan, commit qilingan).
+
+Qoidalar:
+- Interfeys faqat o'zbek va rus tilida (`app\i18n.py`). Dizayn hozirgi uslubda, qorong'i va yorug' mavzuda.
+- Har funksiyaga test. Har banddan keyin `python -m pytest tests` va `tests\smoke_ui.py`.
+- Testlar o'tmagan kodni commit qilma. Ikki marta tuzalmasa: shu yerga "TO'XTADI: sabab" yoz va to'xta.
+- Muhit: git `C:\Program Files\Git\cmd` da (PATH ga qo'shish kerak bo'lishi mumkin), Python venv `.venv`,
+  yig'ish `build.bat`, to'liq tekshiruv skripti scratchpad'dagi `verify_build.ps1` (yo'qolgan bo'lsa — qayta yoz:
+  build.bat -> `--selftest` (papka + portable) -> installerni `/VERYSILENT /CURRENTUSER /DIR=...` bilan o'rnatish ->
+  o'rnatilgan selftest -> `unins000.exe /VERYSILENT`).
+
+## Bandlar
+
+- [x] 0. Saqlash tizimi: git (winget bilan o'rnatildi), .gitignore, "asos" commit, shu fayl.
+- [ ] 1. Navbatni saqlash (queue.json, atomik), ochilishda avtomatik davom (sozlama), chala fayllar
+      `%LOCALAPPDATA%\MusicYukla\partial`, .part dan davom, eskirgan havola, MP3 qadamini alohida qayta bajarish,
+      7 kundan eski chala fayllarni tozalash.
+- [ ] 2. ⏸/▶ har elementda, "Hammasini to'xtatish/davom ettirish", "Bekor qilish"; to'xtatishda .part qoladi,
+      bekor qilishda o'chadi; to'xtatilgan holat queue.json da; YouTube cheklovi kutishida ham ⏸ ishlaydi.
+- [ ] 3. Internet uzilishi va uyqu: "Internet kutilmoqda" (15–30 s tekshiruv), urinishlar sarflanmaydi,
+      haqiqiy xato avvalgidek "xato".
+- [ ] 4. yt-dlp'dan keyin qayta ishga tushirish: navbat saqlanadi, chalalar to'xtatiladi, keyin davom etadi.
+- [ ] 5. Windows bilan birga ishga tushish (HKCU Run, standart o'chiq, kichraytirilgan, uninstall'da o'chadi).
+- [ ] 6. Ovozni tenglash: loudnorm ikki o'tishli (-14 LUFS, TP -1 dB), faqat audio, bitrate/teg/muqova saqlanadi;
+      sekinlashish va 3 qo'shiqda LUFS oldin -> keyin o'lchovi.
+- [ ] 7. Bildirishnoma: partiya tugaganda, oyna orqada bo'lsa Windows bildirishnomasi; bosilsa "Yuklashlar";
+      oldinda bo'lsa ichki xabar; sozlamada o'chiriladi.
+- [ ] 8. Haqiqiy sinovlar: majburiy yopish (.part baytlari), internet uzilishi, ⏸/▶ + qayta ochish,
+      qayta ishga tushirish, YouTube 10 qo'shiq yopib-ochish.
+- [ ] 9. Yakun: 1.1.0, README, to'liq tsikl (1.0 ustidan o'rnatish, sozlama/tarix saqlanishi), ochilish vaqti, hisobot.
+
+## Izohlar
+
+### 0
+Git kompyuterda yo'q edi: `winget install Git.Git` bilan o'rnatildi (2.56.1). Asos commit: f8c56fc.
