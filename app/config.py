@@ -34,6 +34,7 @@ DEFAULTS = {
     "ytdlp_last_check": 0.0,
     "auto_resume": True,          # ochilganda tugallanmagan yuklashlar o'zi davom etadi
     "autostart": False,           # Windows bilan birga (kichraytirilgan) ishga tushish
+    "normalize": True,            # ovozni tenglash (loudnorm -14 LUFS), faqat audio yuklashlarga
     "home_country": "UZ",
     "home_top": 50,
     "volume": 80,

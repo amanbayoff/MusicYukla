@@ -409,9 +409,10 @@ def _download_image(m: Media, workdir: str, cancel, progress) -> str:
 def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | None = None,
                   total: int | None = None, width: int = 2, translit: bool = False, max_len: int = 100,
                   force: bool = False, cancel: threading.Event | None = None, progress=None,
-                  workdir: str | None = None) -> tuple[str, bool]:
-    """workdir berilsa (navbat elementi papkasi): .part dan davom etadi, xatoda chala fayllar qoladi."""
-    from .downloader import Cancelled, fetch_cover, to_mp3, write_tags
+                  workdir: str | None = None, normalize: bool = False) -> tuple[str, bool]:
+    """workdir berilsa (navbat elementi papkasi): .part dan davom etadi, xatoda chala fayllar qoladi.
+    normalize: audio rejimida ikki o'tishli loudnorm (videolarga qo'llanmaydi)."""
+    from .downloader import Cancelled, encode_audio, fetch_cover, write_audio_tags
     import yt_dlp
 
     o = m.opts or {}
@@ -455,7 +456,8 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
                     ydl_o["postprocessors"] = [{"key": "FFmpegVideoRemuxer", "preferedformat": "mp4"}]
             elif mode == "audio":
                 ydl_o["format"] = "ba/b"
-                if afmt != "mp3":
+                if afmt != "mp3" and not normalize:
+                    # tenglash o'chiq: yt-dlp o'zi o'giradi (opus->opus kabi holatlarda qayta kodlamasdan)
                     pq = "0" if afmt in ("flac", "wav") else str(akbps)
                     ydl_o["postprocessors"] = [
                         {"key": "FFmpegExtractAudio", "preferredcodec": afmt, "preferredquality": pq},
@@ -489,18 +491,20 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
             src = src or _pick_output(work)
             if not src:
                 raise RuntimeError("downloaded file not found")
-            if mode == "audio" and afmt == "mp3":
+            if mode == "audio" and (afmt == "mp3" or normalize):
+                # o'zimiz o'giramiz (tenglash bilan), teglar va muqova mutagen orqali
                 p(0.86)
                 conv = os.path.join(work, "conv")  # uzilsa faqat konvertatsiya qayta bajariladi
                 os.makedirs(conv, exist_ok=True)
-                mp3 = os.path.join(conv, "out.mp3")
-                to_mp3(src, mp3, akbps, cancel)
+                from .downloader import _AUDIO_CODECS
+                out = os.path.join(conv, "out" + _AUDIO_CODECS[afmt][1])
+                encode_audio(src, out, afmt, akbps, cancel, normalize=normalize)
                 covers = [m.thumb, m.image_url]
                 if m.extractor == "youtube" and m.base.startswith("youtube:"):
                     covers.insert(0, f"https://i.ytimg.com/vi/{m.base.split(':', 1)[1]}/maxresdefault.jpg")
                 cover = fetch_cover(covers)
-                write_tags(mp3, title, m.uploader or "", m.playlist or "", cover, number, total)
-                src = mp3
+                write_audio_tags(out, afmt, title, m.uploader or "", m.playlist or "", cover, number, total)
+                src = out
         p(0.97)
         ext = os.path.splitext(src)[1].lower() or ".bin"
         name = make_filename(artist, title, number, width=width, max_len=max_len, translit=translit, ext=ext)

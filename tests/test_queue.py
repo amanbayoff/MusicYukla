@@ -243,17 +243,17 @@ def test_only_conversion_is_redone(song_server, tmp_path, monkeypatch):
     srv, size = song_server
     job = _song_job(srv.url("song.m4a"))
     wd = str(tmp_path / "partial" / "item2")
-    real = downloader.to_mp3
+    real = downloader.encode_audio
     calls = []
 
-    def flaky(src, dst, kbps, cancel=None):
+    def flaky(src, dst, afmt, kbps, cancel=None, normalize=False):
         calls.append(src)
         if len(calls) == 1:
             open(dst, "wb").write(b"chala mp3")  # konvertatsiya o'rtada uzildi
             raise downloader.Cancelled()
-        return real(src, dst, kbps, cancel)
+        return real(src, dst, afmt, kbps, cancel, normalize)
 
-    monkeypatch.setattr(downloader, "to_mp3", flaky)
+    monkeypatch.setattr(downloader, "encode_audio", flaky)
     with pytest.raises(downloader.Cancelled):
         media.process_media(job, str(tmp_path / "out"), workdir=wd)
     served = sum(n for _, _, n in srv.log)

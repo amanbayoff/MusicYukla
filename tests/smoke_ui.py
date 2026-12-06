@@ -88,7 +88,7 @@ attempts = {}
 
 
 def fake_processor(track, dest, *, kbps, number, total, width, translit, max_len, force, cancel, progress,
-                   workdir=None):
+                   workdir=None, normalize=False):
     from app.textutil import make_filename
     for i in range(5):
         if cancel.is_set():
@@ -459,6 +459,11 @@ check(cbs.get("auto_resume") is not None and cbs["auto_resume"].isChecked(),
 cbs["auto_resume"].setChecked(False)
 check(ctx.settings.get("auto_resume") is False, "Sozlama: davom ettirish o'chirildi va saqlandi")
 cbs["auto_resume"].setChecked(True)
+check(cbs.get("normalize") is not None and cbs["normalize"].isChecked(), "Sozlama: ovozni tenglash (standart yoqilgan)")
+cbs["normalize"].setChecked(False)
+b_off = ctx.manager.enqueue([_Track(video_id="norm0", title="N", artists=["A"])], "N", False, False, force=True)
+check(b_off is not None and b_off.normalize is False, "Sozlama: tenglash o'chiq -> yangi partiyaga o'tdi")
+cbs["normalize"].setChecked(True)
 if os.name == "nt":
     from app import autostart  # noqa: E402
     check("autostart" in cbs and not cbs["autostart"].isChecked(), "Sozlama: Windows bilan ishga tushish (standart o'chiq)")

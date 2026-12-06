@@ -140,14 +140,15 @@ def stream_info(video_id: str) -> dict:
 
 
 # ====================================================================== ffmpeg/teglar
-def to_mp3(src: str, dst: str, kbps: int, cancel: threading.Event | None = None) -> None:
+def _ffmpeg() -> str:
     ff = find_tool("ffmpeg")
     if not ff:
         raise UserError(t("err_no_ffmpeg"))
-    # libmp3lame bir oqimli kodlovchi, opus/aac dekodlash yengil: ko'p oqim foyda bermaydi (o'lchandi: 2.29 s
-    # -threads 1/0/standart uchun bir xil). Bir vaqtda 6 tagacha ffmpeg ishlaydi -> har biri 1 oqim, ortiqcha oqim yo'q.
-    cmd = [ff, "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", "-i", src, "-vn", "-map", "0:a:0",
-           "-map_metadata", "-1", "-c:a", "libmp3lame", "-b:a", f"{kbps}k", "-ar", "44100", dst]
+    return ff
+
+
+def _run_ffmpeg(cmd: list[str], cancel: threading.Event | None) -> tuple[int, str]:
+    """ffmpeg ni ishga tushiradi; cancel o'rnatilsa jarayon o'ldiriladi. Qaytaradi: (kod, stderr)."""
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             stdin=subprocess.DEVNULL, creationflags=subprocess_flags())
     while True:
@@ -159,8 +160,107 @@ def to_mp3(src: str, dst: str, kbps: int, cancel: threading.Event | None = None)
                 proc.kill()
                 proc.communicate()
                 raise Cancelled()
-    if proc.returncode != 0 or not os.path.isfile(dst) or os.path.getsize(dst) < 1024:
-        raise RuntimeError("ffmpeg: " + (err or b"").decode("utf-8", "replace")[-300:])
+    return proc.returncode, (err or b"").decode("utf-8", "replace")
+
+
+# Ovozni tenglash (EBU R128 loudnorm, ikki o'tishli): striming servislari darajasi
+LOUD_I, LOUD_TP, LOUD_LRA = -14.0, -1.0, 11.0
+
+
+def measure_loudness(src: str, cancel: threading.Event | None = None) -> dict:
+    """1-o'tish: EBU R128 integrated loudness (LUFS), true peak, LRA va threshold.
+    ebur128 filtri loudnorm ning o'lchov o'tishidan ~5 barobar tez va bir xil qiymat beradi (o'lchandi)."""
+    import re
+    ff = _ffmpeg()
+    cmd = [ff, "-hide_banner", "-nostats", "-threads", "1", "-i", src, "-vn", "-map", "0:a:0",
+           "-af", "ebur128=peak=true:framelog=quiet", "-f", "null", "-"]
+    code, err = _run_ffmpeg(cmd, cancel)
+    summ = err.split("Summary:")[-1]
+
+    def val(pattern):
+        mm = re.search(pattern, summ)
+        if not mm:
+            raise RuntimeError("ffmpeg ebur128: " + err[-300:])
+        v = mm.group(1)
+        return float("-inf") if v.startswith("-inf") else float(v)
+
+    if code != 0 or "Summary:" not in err:
+        raise RuntimeError("ffmpeg ebur128: " + err[-300:])
+    out = {"input_i": val(r"I:\s+(-?inf|-?[\d.]+) LUFS"), "input_thresh": val(r"Threshold:\s+(-?inf|-?[\d.]+) LUFS"),
+           "input_lra": val(r"LRA:\s+(-?[\d.]+) LU"), "input_tp": val(r"Peak:\s+(-?inf|-?[\d.]+) dBFS"),
+           "target_offset": 0.0}
+    if out["input_i"] == float("-inf") or out["input_i"] < -70:  # deyarli jimjitlik: tenglab bo'lmaydi
+        raise ValueError("silence")
+    return out
+
+
+def linear_ok(m: dict) -> bool:
+    """Chiziqli kuchaytirish true peak'ni -1 dB dan oshirmaydimi (ko'pchilik qo'shiqlar -14 LUFS dan baland)."""
+    return m["input_tp"] + (LOUD_I - m["input_i"]) <= LOUD_TP
+
+
+def measure_loudnorm(src: str, cancel: threading.Event | None = None) -> dict:
+    """loudnorm ning o'z o'lchov o'tishi (sekinroq): dinamik rejim uchun aniq qiymatlar beradi."""
+    import json
+    ff = _ffmpeg()
+    cmd = [ff, "-hide_banner", "-nostats", "-threads", "1", "-i", src, "-vn", "-map", "0:a:0",
+           "-af", f"loudnorm=I={LOUD_I}:TP={LOUD_TP}:LRA={LOUD_LRA}:print_format=json", "-f", "null", "-"]
+    code, err = _run_ffmpeg(cmd, cancel)
+    i, j = err.rfind("{"), err.rfind("}")
+    if code != 0 or i < 0 or j < i:
+        raise RuntimeError("ffmpeg loudnorm: " + err[-300:])
+    data = json.loads(err[i:j + 1])
+    return {k: float(data[k]) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")}
+
+
+def loudnorm_filter(m: dict) -> str:
+    """2-o'tish filtri. linear_ok bo'lsa - oddiy volume (loudnorm linear=true bilan bir xil natija, deyarli bepul).
+    Aks holda (tinch, cho'qqili yozuv) - loudnorm cho'qqilarni boshqaradi (m - measure_loudnorm natijasi)."""
+    if linear_ok(m):
+        return f"volume={LOUD_I - m['input_i']:.2f}dB"
+    return (f"loudnorm=I={LOUD_I}:TP={LOUD_TP}:LRA={LOUD_LRA}:measured_I={m['input_i']}:"
+            f"measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:"
+            f"offset={m['target_offset']}:linear=true:print_format=none")
+
+
+# afmt -> (ffmpeg kodek argumentlari, kengaytma). Bitreyt tanlangan qiymatda qoladi.
+_AUDIO_CODECS = {
+    "mp3": (lambda k: ["-c:a", "libmp3lame", "-b:a", f"{k}k", "-ar", "44100"], ".mp3"),
+    "m4a": (lambda k: ["-c:a", "aac", "-b:a", f"{k}k", "-ar", "48000"], ".m4a"),
+    "opus": (lambda k: ["-c:a", "libopus", "-b:a", f"{k}k", "-vbr", "constrained", "-ar", "48000"], ".opus"),
+    "flac": (lambda k: ["-c:a", "flac", "-ar", "48000"], ".flac"),
+    "wav": (lambda k: ["-c:a", "pcm_s16le", "-ar", "48000"], ".wav"),
+}
+
+
+def encode_audio(src: str, dst: str, afmt: str, kbps: int, cancel: threading.Event | None = None,
+                 normalize: bool = False) -> dict | None:
+    """Audioni kerakli formatga o'giradi (normalize=True bo'lsa ikki o'tishli loudnorm bilan).
+    Qaytaradi: o'lchov (normalize bo'lsa) yoki None."""
+    ff = _ffmpeg()
+    codec, _ = _AUDIO_CODECS[afmt]
+    meas = None
+    af = []
+    if normalize:
+        try:
+            meas = measure_loudness(src, cancel)          # tez (ebur128)
+            if not linear_ok(meas):                       # kam uchraydi: aniq qiymatlar kerak
+                meas = measure_loudnorm(src, cancel)
+            af = ["-af", loudnorm_filter(meas)]
+        except ValueError:  # jimjitlik: o'zgartirmasdan
+            meas = None
+    # libmp3lame bir oqimli kodlovchi, opus/aac dekodlash yengil: ko'p oqim foyda bermaydi (o'lchandi: 2.29 s
+    # -threads 1/0/standart uchun bir xil). Bir vaqtda 6 tagacha ffmpeg ishlaydi -> har biri 1 oqim, ortiqcha oqim yo'q.
+    cmd = [ff, "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", "-i", src, "-vn", "-map", "0:a:0",
+           "-map_metadata", "-1", *af, *codec(kbps), dst]
+    code, err = _run_ffmpeg(cmd, cancel)
+    if code != 0 or not os.path.isfile(dst) or os.path.getsize(dst) < 1024:
+        raise RuntimeError("ffmpeg: " + err[-300:])
+    return meas
+
+
+def to_mp3(src: str, dst: str, kbps: int, cancel: threading.Event | None = None, normalize: bool = False) -> None:
+    encode_audio(src, dst, "mp3", kbps, cancel, normalize)
 
 
 def fetch_cover(urls: list[str], size: int = 500) -> bytes | None:
@@ -225,11 +325,68 @@ def write_tags(path: str, title: str, artist: str, album: str, cover: bytes | No
     tags.save(path, v2_version=3, v1=2 if v1 else 0)
 
 
+def write_audio_tags(path: str, afmt: str, title: str, artist: str, album: str, cover: bytes | None,
+                     track_no: int | None = None, total: int | None = None) -> None:
+    """M4A / OPUS / FLAC / WAV uchun teglar va muqova (MP3 uchun write_tags)."""
+    if afmt == "mp3":
+        return write_tags(path, title, artist, album, cover, track_no, total)
+    if afmt == "m4a":
+        from mutagen.mp4 import MP4, MP4Cover
+        f = MP4(path)
+        f["\xa9nam"], f["\xa9ART"], f["aART"] = [title], [artist], [artist]
+        if album:
+            f["\xa9alb"] = [album]
+        if track_no:
+            f["trkn"] = [(track_no, total or 0)]
+        if cover:
+            f["covr"] = [MP4Cover(cover, imageformat=MP4Cover.FORMAT_JPEG)]
+        f.save()
+        return
+    if afmt in ("opus", "flac"):
+        import base64
+        from mutagen.flac import FLAC, Picture
+        pic = None
+        if cover:
+            pic = Picture()
+            pic.type, pic.mime, pic.data = 3, "image/jpeg", cover
+        if afmt == "flac":
+            f = FLAC(path)
+        else:
+            from mutagen.oggopus import OggOpus
+            f = OggOpus(path)
+        f["title"], f["artist"], f["albumartist"] = title, artist, artist
+        if album:
+            f["album"] = album
+        if track_no:
+            f["tracknumber"] = str(track_no)
+        if pic is not None:
+            if afmt == "flac":
+                f.clear_pictures()
+                f.add_picture(pic)
+            else:
+                f["metadata_block_picture"] = [base64.b64encode(pic.write()).decode("ascii")]
+        f.save()
+        return
+    if afmt == "wav":
+        from mutagen.id3 import APIC, TALB, TIT2, TPE1
+        from mutagen.wave import WAVE
+        f = WAVE(path)
+        if f.tags is None:
+            f.add_tags()
+        f.tags.add(TIT2(encoding=3, text=title))
+        f.tags.add(TPE1(encoding=3, text=artist))
+        if album:
+            f.tags.add(TALB(encoding=3, text=album))
+        if cover:
+            f.tags.add(APIC(encoding=0, mime="image/jpeg", type=3, desc="", data=cover))
+        f.save()
+
+
 # ====================================================================== bitta qo'shiq
 def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int | None = None,
                   total: int | None = None, width: int = 2, translit: bool = False,
                   max_len: int = 100, force: bool = False, cancel: threading.Event | None = None,
-                  progress=None, workdir: str | None = None) -> tuple[str, bool]:
+                  progress=None, workdir: str | None = None, normalize: bool = False) -> tuple[str, bool]:
     """Qaytaradi: (mp3 yo'li, rostdan_yuklandi_mi). Fayl allaqachon bor bo'lsa (va force yo'q) -
     qayta yuklanmaydi. workdir berilsa (navbat elementi papkasi) - u yerdagi .part dan davom etadi va
     muvaffaqiyatsizlikda chala fayllar o'chirilmaydi."""
@@ -259,7 +416,7 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
         conv = os.path.join(work, "conv")
         os.makedirs(conv, exist_ok=True)
         mp3 = os.path.join(conv, "out.mp3")
-        to_mp3(src, mp3, kbps, cancel)
+        to_mp3(src, mp3, kbps, cancel, normalize=normalize)
         if progress:
             progress(0.95)
         covers = [track.cover]
@@ -416,7 +573,8 @@ class Batch:
     target_dir: str = ""
     staging: str = ""
     throttle_events: int = 0
-    scheduled: bool = False   # navbatda yoki ishlamoqda
+    scheduled: bool = False
+    normalize: bool = False   # ovozni tenglash (faqat audio)   # navbatda yoki ishlamoqda
 
     @property
     def total(self) -> int:
@@ -507,7 +665,8 @@ class DownloadManager(QObject):
         b = Batch(id=uuid.uuid4().hex[:10], name=name or "MusicYukla", items=items, zip=zip_,
                   numbering=numbering, force=force, out_dir=self.out_dir(),
                   kbps=int(self.settings.get("quality")), translit=bool(self.settings.get("translit_filenames")),
-                  max_len=int(self.settings.get("max_name_len")), parallel=int(self.settings.get("parallel")))
+                  max_len=int(self.settings.get("max_name_len")), parallel=int(self.settings.get("parallel")),
+                  normalize=bool(self.settings.get("normalize")))
         self._add_batch(b)
         self._schedule(b)
         return b
@@ -539,7 +698,8 @@ class DownloadManager(QObject):
                           translit=bool(bd.get("translit")), max_len=int(bd.get("max_len") or 100),
                           parallel=int(bd.get("parallel") or self.settings.get("parallel")),
                           created=float(bd.get("created") or time.time()), zip_path=bd.get("zip_path") or "",
-                          target_dir=bd.get("target_dir") or "", staging=bd.get("staging") or "")
+                          target_dir=bd.get("target_dir") or "", staging=bd.get("staging") or "",
+                          normalize=bool(bd.get("normalize", self.settings.get("normalize"))))
             except (KeyError, TypeError, ValueError):
                 continue  # bitta buzilgan yozuv qolganlarini to'xtatmasin
             n += sum(1 for it in items if it.status not in ST_FINAL)
@@ -852,7 +1012,7 @@ class DownloadManager(QObject):
                         it.track, dest, kbps=b.kbps, number=it.number,
                         total=total_numbered or None, width=width, translit=b.translit,
                         max_len=b.max_len, force=b.force, cancel=it.stop, progress=prog,
-                        workdir=item_workdir(it.uid))
+                        workdir=item_workdir(it.uid), normalize=b.normalize)
                     it.path, it.progress = path, 1.0
                     it.status = ST_DONE
                     it.message = "" if fresh else t("st_exists")

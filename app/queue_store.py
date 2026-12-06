@@ -54,7 +54,7 @@ def track_from_dict(d: dict) -> Track:
 
 
 _BATCH_FIELDS = ("id", "name", "zip", "numbering", "force", "out_dir", "kbps", "translit", "max_len",
-                 "parallel", "created", "zip_path", "target_dir", "staging")
+                 "parallel", "created", "zip_path", "target_dir", "staging", "normalize")
 
 
 def batch_to_dict(b) -> dict:

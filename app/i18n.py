@@ -248,6 +248,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "quit_q": {"uz": "Yuklashlar davom etmoqda. Chiqsangiz, ular to'xtatiladi va keyingi ochilishda qolgan joyidan davom etadi. Chiqasizmi?",
                "ru": "Идут загрузки. При выходе они будут приостановлены и продолжатся с того же места при следующем запуске. Выйти?"},
     "s_behavior": {"uz": "Yuklashlar", "ru": "Загрузки"},
+    "s_normalize": {"uz": "Ovozni tenglash (barcha audio bir xil balandlikda, -14 LUFS)", "ru": "Выравнивать громкость (все аудио одной громкости, -14 LUFS)"},
     "s_autostart": {"uz": "Windows bilan birga ishga tushish (kichraytirilgan holda)", "ru": "Запускать вместе с Windows (свёрнутым)"},
     "autostart_fail": {"uz": "Avtomatik ishga tushirishni sozlab bo'lmadi.", "ru": "Не удалось настроить автозапуск."},
     "s_auto_resume": {"uz": "Ochilganda tugallanmagan yuklashlarni davom ettirish", "ru": "Продолжать незавершённые загрузки при запуске"},

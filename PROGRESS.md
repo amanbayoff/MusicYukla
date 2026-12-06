@@ -29,7 +29,7 @@ Qoidalar:
       haqiqiy xato avvalgidek "xato".
 - [x] 4. yt-dlp'dan keyin qayta ishga tushirish: navbat saqlanadi, chalalar to'xtatiladi, keyin davom etadi.
 - [x] 5. Windows bilan birga ishga tushish (HKCU Run, standart o'chiq, kichraytirilgan, uninstall'da o'chadi).
-- [ ] 6. Ovozni tenglash: loudnorm ikki o'tishli (-14 LUFS, TP -1 dB), faqat audio, bitrate/teg/muqova saqlanadi;
+- [x] 6. Ovozni tenglash: loudnorm ikki o'tishli (-14 LUFS, TP -1 dB), faqat audio, bitrate/teg/muqova saqlanadi;
       sekinlashish va 3 qo'shiqda LUFS oldin -> keyin o'lchovi.
 - [ ] 7. Bildirishnoma: partiya tugaganda, oyna orqada bo'lsa Windows bildirishnomasi; bosilsa "Yuklashlar";
       oldinda bo'lsa ichki xabar; sozlamada o'chiriladi.
@@ -64,3 +64,12 @@ Yangi jarayon ochilmasa `manager.reopen()` - yuklashlar shu jarayonda davom etad
 standart o'chiq, ochilishda yo'l moslanadi. `--minimized` haqiqiy oynada IsIconic=True bilan tekshirildi.
 installer.iss: `[Registry] ValueType: none; Flags: uninsdeletevalue` - uninstall'da o'chishi 9-bandda tekshiriladi.
 Navbat davom etishi "Ochilganda davom ettirish" sozlamasiga bo'ysunadi (standart yoqilgan).
+### 6
+`encode_audio`: o'lchov `ebur128` (loudnorm o'lchovidan ~5x tez); kuchaytirish true peak'ni -1 dB dan oshirmasa
+`volume` (loudnorm linear bilan bir xil), aks holda loudnorm o'z o'lchovi bilan. MP3/M4A/OPUS/FLAC/WAV, teglar va
+muqova mutagen orqali; video'ga qo'llanmaydi; Opus `-vbr constrained` (bitreyt tanlanganida). Haqiqiy YouTube:
+| qo'shiq | LUFS oldin -> keyin | TP keyin | konvertatsiya: oddiy -> tenglash bilan |
+| Einaudi - Nuvole Bianche (tinch, 6 daq) | -22.2 -> -13.5 | -0.9 dB | 3.4 -> 16.4 s (dinamik loudnorm) |
+| Bojalar - Boyvachcha | -10.2 -> -14.0 | -2.8 dB | 1.75 -> 2.48 s |
+| Skrillex - Bangarang (baland) | -4.7 -> -14.0 | -3.6 dB | 2.12 -> 2.98 s |
+Odatiy qo'shiqda +0.7-0.9 s (~10 s li yuklashga ~7%); tinch/cho'qqili yozuvlarda +13 s. Hammasi 320 kbps.
