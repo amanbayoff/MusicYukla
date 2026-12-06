@@ -27,7 +27,7 @@ Qoidalar:
       bekor qilishda o'chadi; to'xtatilgan holat queue.json da; YouTube cheklovi kutishida ham ⏸ ishlaydi.
 - [x] 3. Internet uzilishi va uyqu: "Internet kutilmoqda" (15–30 s tekshiruv), urinishlar sarflanmaydi,
       haqiqiy xato avvalgidek "xato".
-- [ ] 4. yt-dlp'dan keyin qayta ishga tushirish: navbat saqlanadi, chalalar to'xtatiladi, keyin davom etadi.
+- [x] 4. yt-dlp'dan keyin qayta ishga tushirish: navbat saqlanadi, chalalar to'xtatiladi, keyin davom etadi.
 - [ ] 5. Windows bilan birga ishga tushish (HKCU Run, standart o'chiq, kichraytirilgan, uninstall'da o'chadi).
 - [ ] 6. Ovozni tenglash: loudnorm ikki o'tishli (-14 LUFS, TP -1 dB), faqat audio, bitrate/teg/muqova saqlanadi;
       sekinlashish va 3 qo'shiqda LUFS oldin -> keyin o'lchovi.
@@ -55,3 +55,7 @@ Yo'l-yo'lakay: uzun statistika (ZIP yo'li) kartani kengaytirib yuborardi - endi 
 "Internet kutilmoqda" (ST_NET): 15-30 s da host porti tekshiriladi, urinish sarflanmaydi, ⏸ ishlaydi; uyg'onish -
 WM_POWERBROADCAST -> manager.wake(). Lokal server to'xtatib-qayta yoqilgan haqiqiy test: Range bilan davom etdi.
 Uyquni o'zi haqiqiy sinalmadi (faqat wake() chaqiruvi testda).
+### 4
+`main.perform_restart`: avval `manager.shutdown()` (ishlayotganlar "kutmoqda" bo'lib saqlanadi, .part qoladi), keyin
+`--resume` bilan yangi jarayon; u avtomatik davom o'chiq bo'lsa ham davom ettiradi, ⏸ qilinganlar to'xtatilgan qoladi.
+Yangi jarayon ochilmasa `manager.reopen()` - yuklashlar shu jarayonda davom etadi.

@@ -638,6 +638,16 @@ class DownloadManager(QObject):
         self.flush()
         return stopped
 
+    def reopen(self):
+        """shutdown() bekor qilindi (masalan qayta ishga tushirish muvaffaqiyatsiz): yuklashlar davom etadi."""
+        with self._lock:
+            self._closing = False
+            for b in self.batches:
+                b.cancel = threading.Event()
+        for b in list(self.batches):
+            if any(it.status == ST_WAIT for it in b.items):
+                self._schedule(b)
+
     def flush(self):
         if self.store is not None:
             try:

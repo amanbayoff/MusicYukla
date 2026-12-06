@@ -67,7 +67,7 @@ def main() -> int:
     from app.queue_store import QueueStore, cleanup_partials
     ctx.manager = DownloadManager(ctx.settings, ctx.history, store=QueueStore())
     # tugallanmagan yuklashlar: avtomatik davom (sozlama) yoki qayta ishga tushirishdan keyin (--resume)
-    ctx.manager.restore(resume=bool(ctx.settings.get("auto_resume")) or "--resume" in sys.argv)
+    ctx.manager.restore(resume=should_resume(ctx.settings, sys.argv))
     try:
         cleanup_partials()  # 7 kundan eski chala fayllar
     except OSError:
@@ -111,19 +111,8 @@ def main() -> int:
 
     def restart():
         """Ilovani yangidan ochadi (yangilangan yt-dlp faqat ishga tushishda ulanadi)."""
-        from PySide6.QtCore import QProcess
-        if getattr(sys, "frozen", False):
-            prog, args = sys.executable, []
-        else:
-            prog, args = sys.executable, [os.path.abspath(sys.argv[0])]
-        args += [a for a in sys.argv[1:] if a not in ("--selftest", "--resume", "--minimized")]
-        args.append("--resume")  # to'xtatilgan chala yuklashlar yangi jarayonda davom etsin
-        # avval navbat saqlanadi va chala yuklashlar to'xtatiladi (.part qoladi), keyin yangi jarayon
-        ctx.manager.shutdown()
-        ok = QProcess.startDetached(prog, args)
-        if isinstance(ok, tuple):
-            ok = ok[0]
-        if ok:
+        prog, args = restart_command(sys.argv, getattr(sys, "frozen", False), sys.executable)
+        if perform_restart(ctx.manager, _start_detached, prog, args):
             ctx.window._force_close = True
             ctx.window.close()
             app.quit()
@@ -158,6 +147,39 @@ def main() -> int:
 
 
 CHECK_INTERVAL = 24 * 3600
+_OWN_FLAGS = ("--selftest", "--resume", "--minimized")
+
+
+def should_resume(settings, argv) -> bool:
+    """Ochilishda tugallanmaganlar davom etadimi: sozlama yoki qayta ishga tushirish (--resume)."""
+    return bool(settings.get("auto_resume")) or "--resume" in argv
+
+
+def restart_command(argv, frozen: bool, executable: str) -> tuple[str, list[str]]:
+    """Qayta ishga tushirish buyrug'i: o'sha dastur, --resume bilan (chala yuklashlar davom etsin)."""
+    args = [] if frozen else [os.path.abspath(argv[0])]
+    args += [a for a in argv[1:] if a not in _OWN_FLAGS]
+    args.append("--resume")
+    return executable, args
+
+
+def perform_restart(manager, start, prog: str, args: list[str]) -> bool:
+    """Avval navbat saqlanadi va chala yuklashlar to'xtatiladi (.part qoladi, holat "kutmoqda"),
+    keyin yangi jarayon. Yangi jarayon ochilmasa - yuklashlar shu jarayonda davom etadi."""
+    manager.shutdown()
+    try:
+        ok = start(prog, args)
+    except Exception:
+        ok = False
+    if not ok:
+        manager.reopen()
+    return bool(ok)
+
+
+def _start_detached(prog: str, args: list[str]) -> bool:
+    from PySide6.QtCore import QProcess
+    ok = QProcess.startDetached(prog, args)
+    return ok[0] if isinstance(ok, tuple) else bool(ok)
 
 
 def selftest(ytdlp_source: str) -> int:
