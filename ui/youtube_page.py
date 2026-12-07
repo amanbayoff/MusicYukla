@@ -14,7 +14,8 @@ from app import media
 from app.errors import friendly, needs_login
 from app.i18n import t
 from app.media import fmt_count, time_ago
-from app.paths import cache_dir
+from app import stream_proxy
+from app.paths import append_log, cache_dir
 
 from . import icons
 from .async_util import run_async
@@ -23,7 +24,7 @@ from .pages import ScrollPage
 from .theme import C
 from .track_list import ActionBar, TrackModel
 from .video_grid import VideoPanel, VideoRowDelegate, VideoRowView
-from .widgets import button, label
+from .widgets import ask_cache, button, label
 
 try:
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -270,8 +271,16 @@ class VideoPlayer(QFrame):
         if self.minimumHeight() != h:
             self.setFixedHeight(h)
 
+    def _close_ask(self):
+        box = getattr(self, "ask_box", None)
+        if box is not None and isValid(box) and box.isVisible():
+            box.reject()
+        self.ask_box = None
+
     def load(self, url: str):
+        self._close_ask()
         self._url = url
+        self._title = ""
         self._autoplay = True   # sahifadan chiqilsa (pause) o'chadi: kechikkan yuklash fonda o'ynamasin
         self._fallback = False
         self._fallback_busy = False
@@ -296,12 +305,14 @@ class VideoPlayer(QFrame):
         if not isValid(self) or req != self._req:
             return
         self.info_loaded.emit(info)
+        self._title = info.get("title") or ""
         if not info.get("url"):
-            self._fallback_local()
+            self._media_failed("no stream url")
             return
         self.stack.setCurrentWidget(self.surface)
         self.msg.lower()
-        self.player.setSource(QUrl(info["url"]))
+        # keshga yuklamasdan: ichki oqim serveri orqali (kerakli sarlavhalar bilan, darhol boshlanadi)
+        self.player.setSource(QUrl(stream_proxy.wrap(info)))
         if getattr(self, "_autoplay", True):
             self.player.play()
 
@@ -313,13 +324,14 @@ class VideoPlayer(QFrame):
                 self.ctx.offer_login("")
 
     def _fallback_local(self):
-        if self._fallback or not self._url:
+        """Oxirgi chora: videoni vaqtinchalik keshga yuklab, o'sha fayldan ko'rsatish."""
+        if not self._url:
             return False
         self._fallback = True
         self._fallback_busy = True
         self._req += 1
         req = self._req
-        self._show_msg(t("video_loading"))
+        self._show_msg(t("cache_loading"))
         run_async(media.fetch_preview, self._url, os.path.join(cache_dir(), "video_preview"),
                   on_done=lambda p, r=req: self._play_file(r, p),
                   on_error=lambda e, r=req: self._err(r, e))
@@ -346,10 +358,12 @@ class VideoPlayer(QFrame):
 
     def pause(self):
         self._autoplay = False
+        self._close_ask()                      # sahifadan chiqildi: savol ham yopiladi
         if self.player and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
 
     def stop(self):
+        self._close_ask()
         self._req += 1
         if self.player:
             self.player.stop()
@@ -380,11 +394,33 @@ class VideoPlayer(QFrame):
             self._media_failed(msg or str(err))
 
     def _media_failed(self, why: str):
-        """InvalidMedia va errorOccurred bitta xato uchun ikkalasi keladi: birinchisi zaxirani boshlaydi,
-        ikkinchisi zaxira yuklanayotganda xato yozmasligi kerak (avval "Не удалось открыть видео" chiqardi)."""
-        if self._fallback_local() or self._fallback_busy:
+        """Oqim ochilmadi. Sozlama bo'yicha: keshga yuklashni so'rash (standart), so'ramasdan yuklash yoki faqat xato.
+        InvalidMedia va errorOccurred bitta xato uchun ikkalasi keladi: ikkinchisi savol/zaxira paytida jim."""
+        if self._fallback_busy:
+            return
+        if self._fallback:                     # zaxira ham bo'ldi yoki rad etildi
+            self._show_msg(t("video_err", e=why))
+            return
+        self._fallback = True
+        append_log(f"video stream failed: {why} | proxy: {'; '.join(stream_proxy.recent_errors())} | {self._url}")
+        mode = self.settings.get("stream_fallback")
+        if mode == "always" and self._fallback_local():
             return
         self._show_msg(t("video_err", e=why))
+        if mode != "ask" or not getattr(self, "_autoplay", True) or not self._url:
+            return
+        self._fallback_busy = True
+        req = self._req
+
+        def yes():
+            if isValid(self) and req == self._req:
+                self._fallback_local()
+
+        def no():
+            if isValid(self) and req == self._req:
+                self._fallback_busy = False
+
+        self.ask_box = ask_cache(self.window(), self.settings, self._title, why, yes, no)
 
 
 class WatchPage(ScrollPage):

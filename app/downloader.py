@@ -173,7 +173,7 @@ def stream_info(video_id: str) -> dict:
     opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(watch_url(video_id), download=False)
-    return {"url": info.get("url"), "headers": info.get("http_headers") or {},
+    return {"url": info.get("url"), "headers": info.get("http_headers") or {}, "protocol": info.get("protocol") or "",
             "duration": info.get("duration") or 0, "title": info.get("title")}
 
 

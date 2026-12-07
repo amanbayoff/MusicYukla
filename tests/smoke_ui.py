@@ -845,23 +845,76 @@ _jobs = []
 _ra = (_plm.run_async, _ypm.run_async)
 _plm.run_async = _ypm.run_async = lambda fn, *a, on_done=None, on_error=None, **k: _jobs.append((on_done, on_error))
 _mp = win.player
+from app import stream_proxy as _spx  # noqa: E402
+ctx.settings.set("stream_fallback", "ask")
 _mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
-_mp._on_status(_QMP.MediaStatus.InvalidMedia)          # to'g'ridan-to'g'ri oqim ochilmadi -> zaxira boshlandi
+_jobs[-1][0]({"url": "https://rr1.googlevideo.com/videoplayback?id=1", "headers": {"User-Agent": "UA"}})
+check(_mp.player.source().toString().startswith(f"http://127.0.0.1:{_spx.get().port}/s/"),
+      "Mini-pleer: musiqa keshga yuklanmasdan ichki oqim serveri orqali ochiladi")
+_mp._on_status(_QMP.MediaStatus.InvalidMedia)          # oqim ochilmadi -> keshga yuklash so'raladi
 _mp._on_error(_QMP.Error.ResourceError, "media")       # o'sha xatoning ikkinchi signali
-check(_mp.sub.text() == t("player_loading") and len(_jobs) == 2,
-      "Mini-pleer: zaxira yuklanayotganda 'Tinglab bo'lmadi' chiqmaydi")
+check(_mp.ask_box is not None and _mp.ask_box.isVisible() and len(_jobs) == 1
+      and _mp.sub.text() == t("player_err", e="media"),
+      "Mini-pleer: oqim ochilmasa keshga yuklash so'raladi (o'zi yuklamaydi)")
+pump(30)
+shot("47_cache_ask")
+_mp.ask_box.yes_button.click()
+check(_mp.sub.text() == t("cache_loading") and len(_jobs) == 2 and not _mp.ask_box.isVisible(),
+      "Mini-pleer: 'Keshga yuklash' bosilsa zaxira boshlanadi")
 _jobs[-1][1](RuntimeError("tarmoq yo'q"))
-check(_mp.sub.text() != t("player_loading") and not _mp._fallback_busy, "Mini-pleer: zaxira ham o'xshamasa xato ko'rsatiladi")
+check(_mp.sub.text() != t("cache_loading") and not _mp._fallback_busy, "Mini-pleer: zaxira ham o'xshamasa xato ko'rsatiladi")
+_jobs.clear()
+_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
+_mp._on_status(_QMP.MediaStatus.InvalidMedia)
+_mp.ask_box.checkBox().setChecked(True)
+_mp.ask_box.reject()
+check(ctx.settings.get("stream_fallback") == "never" and len(_jobs) == 1 and not _mp._fallback_busy,
+      "Mini-pleer: rad etib 'Eslab qolish' -> sozlama 'never'")
+_jobs.clear()
+_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
+_mp._on_status(_QMP.MediaStatus.InvalidMedia)
+check(_mp.ask_box is None and len(_jobs) == 1 and _mp.sub.text() == t("player_err", e="media"),
+      "Mini-pleer: 'never' - faqat xato, so'ralmaydi")
+ctx.settings.set("stream_fallback", "always")
+_jobs.clear()
+_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
+_mp._on_status(_QMP.MediaStatus.InvalidMedia)
+check(_mp.ask_box is None and len(_jobs) == 2 and _mp.sub.text() == t("cache_loading"),
+      "Mini-pleer: 'always' - so'ramasdan keshga yuklanadi")
+ctx.settings.set("stream_fallback", "ask")
 _mp.stop()
 _jobs.clear()
 _vp = win.watch.video
 _vp.load("https://www.youtube.com/watch?v=abcdefghijk")
-_jobs[-1][0]({"url": "http://127.0.0.1:9/x.m3u8"})
+_jobs[-1][0]({"url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/x", "protocol": "m3u8_native",
+              "headers": {"User-Agent": "UA"}, "title": "Sinov video"})
+check(_vp.player.source().toString().startswith(f"http://127.0.0.1:{_spx.get().port}/s/")
+      and _vp.player.source().toString().endswith("index.m3u8"),
+      "Video pleer: video keshga yuklanmasdan ichki oqim serveri orqali (HLS) ochiladi")
 _vp._on_status(_QMP.MediaStatus.InvalidMedia)
 _vp._on_error(_QMP.Error.ResourceError, "media")
-check(_vp.msg.text() == t("video_loading") and _vp.stack.currentWidget() is _vp.msg,
-      "Video pleer: zaxira yuklanayotganda 'Не удалось открыть видео' chiqmaydi")
+check(_vp.ask_box is not None and _vp.ask_box.isVisible() and len(_jobs) == 1
+      and "Sinov video" in _vp.ask_box.text() and _vp.msg.text() == t("video_err", e="media"),
+      "Video pleer: oqim ochilmasa keshga yuklash so'raladi, xato bir marta")
+_vp.ask_box.yes_button.click()
+check(_vp.msg.text() == t("cache_loading") and len(_jobs) == 2 and _vp.stack.currentWidget() is _vp.msg,
+      "Video pleer: 'Keshga yuklash' bosilsa zaxira boshlanadi")
+_vp.load("https://www.youtube.com/watch?v=abcdefghijk")
+_jobs[-1][0]({"url": "http://127.0.0.1:9/x.mp4"})
+_vp._on_status(_QMP.MediaStatus.InvalidMedia)
+_bx = _vp.ask_box
+win._set_page(WATCH)
+win.go_back()
+check(_bx is not None and not _bx.isVisible() and not _vp._fallback_busy,
+      "Video pleer: sahifadan chiqilsa savol oynasi yopiladi")
 _vp.stop()
+win.show_page(SETTINGS)
+pump(50)
+check(win.settings_page.cmb_sfb.itemData(win.settings_page.cmb_sfb.currentIndex()) == "ask",
+      "Sozlama: 'Oqim ochilmasa' standart - so'rash")
+win.settings_page.cmb_sfb.setCurrentIndex(win.settings_page.cmb_sfb.findData("never"))
+check(ctx.settings.get("stream_fallback") == "never", "Sozlama: 'Oqim ochilmasa' saqlanadi")
+ctx.settings.set("stream_fallback", "ask")
 # video yuklanayotganda orqaga qaytildi: yuklash tugagach fonda o'ynamasligi kerak (asosiy va zaxira yo'l)
 _plays = []
 _orig_play = _vp.player.play
@@ -875,8 +928,10 @@ for _path in ("stream", "fallback"):
     if _path == "stream":
         _jobs[-1][0]({"url": "http://127.0.0.1:9/x.mp4"})
     else:
-        _jobs[-1][0]({"url": ""})               # oqim yo'q -> zaxira (fayl yuklash)
+        ctx.settings.set("stream_fallback", "always")
+        _jobs[-1][0]({"url": ""})               # oqim yo'q -> zaxira (keshga yuklash, so'ramasdan)
         _jobs[-1][0]("/yoq/video.mp4")
+        ctx.settings.set("stream_fallback", "ask")
     check(not _plays, f"Video pleer: sahifadan chiqilgach yuklangan video fonda o'ynamaydi ({_path})")
 _vp.toggle()
 check(_plays == [1], "Video pleer: qaytib ▶ bosilsa o'ynaydi")
@@ -888,9 +943,11 @@ _vp.player.play = _orig_play
 _vp.stop()
 # oyna qayta qurilib, eski pleer o'chirilgandan keyin kechikkan javob kelsa - xato bo'lmasin (1.4.0 error.log)
 _jobs.clear()
+ctx.settings.set("stream_fallback", "always")
 _mp2 = _plm.MiniPlayer(ctx.settings)
 _mp2.play_track(_Tr("zzzzzzzzzzz", "O'chadigan", ["A"]))
 _mp2._on_status(_QMP.MediaStatus.InvalidMedia)
+ctx.settings.set("stream_fallback", "ask")
 import shiboken6 as _sb  # noqa: E402
 _sb.delete(_mp2)
 try:

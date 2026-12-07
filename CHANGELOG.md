@@ -4,6 +4,16 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.4.5 — 2026-12-07
+
+### O'zgardi
+- **Video va musiqa endi keshga yuklanmasdan, darhol oqim orqali ochiladi.** Avval Windows'da oqim ochilmay
+  qolar va dastur butun videoni keshga yuklab, keyin ko'rsatardi (uzoq kutish). Endi dastur ichidagi oqim
+  serveri videoni bo'lak-bo'lak uzatadi: ko'rish bir necha soniyada boshlanadi, oldinga-orqaga o'tkazish ishlaydi.
+- **Oqim baribir ochilmasa** "Keshga yuklab ko'rsatilsinmi?" deb so'raladi ("Eslab qolish" belgisi bilan).
+  Sozlamalar → "Oqim ochilmasa": so'rash (standart), so'ramasdan keshga yuklash yoki faqat xatoni ko'rsatish.
+  Oqim nega ochilmagani error.log ga yoziladi.
+
 ## 1.4.4 — 2026-12-07
 
 ### Yangi

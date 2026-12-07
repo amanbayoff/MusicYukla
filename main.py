@@ -275,6 +275,9 @@ def selftest(ytdlp_source: str) -> int:
             vid_ok, vid_msg = _selftest_video(ff, os.path.dirname(out))
             lines.append(vid_msg)
             ok = ok and vid_ok
+            st_ok, st_msg = _selftest_stream(ff, os.path.dirname(out))
+            lines.append(st_msg)
+            ok = ok and st_ok
     except Exception:
         ok = False
         lines.append(traceback.format_exc())
@@ -288,6 +291,70 @@ def selftest(ytdlp_source: str) -> int:
     except OSError:
         pass
     return 0 if ok else 1
+
+
+def _play_frames(url: str, seconds: float = 15) -> tuple[int, str]:
+    import time
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
+    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
+    sink, player = QVideoSink(), QMediaPlayer()
+    frames = []
+    sink.videoFrameChanged.connect(lambda f: frames.append(1))
+    player.setVideoSink(sink)
+    player.setSource(QUrl(url))
+    player.play()
+    end = time.time() + seconds
+    while time.time() < end and len(frames) < 10 and not player.error().value:
+        app.processEvents()
+        time.sleep(0.01)
+    player.stop()
+    return len(frames), player.errorString()
+
+
+def _selftest_stream(ff: str, workdir: str) -> tuple[bool, str]:
+    """Ichki oqim serveri: pleer HLS (kengaytmasiz segmentlar, YouTube kabi) va mp4 ni keshga yuklamasdan,
+    sarlavha talab qiladigan lokal "sayt" orqali ocha oladimi."""
+    import functools
+    import http.server
+    import subprocess
+    import threading
+    from app import stream_proxy
+    from app.paths import subprocess_flags
+
+    hls = os.path.join(workdir, "hls")
+    os.makedirs(hls, exist_ok=True)
+    src = ["-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=4", "-f", "lavfi", "-i", "sine=duration=4",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]
+    subprocess.run([ff, "-loglevel", "error", "-y", *src, "-f", "hls", "-hls_time", "1", "-hls_list_size", "0",
+                    "-hls_segment_filename", os.path.join(hls, "s%d"), os.path.join(hls, "p.m3u8")],
+                   check=True, creationflags=subprocess_flags())
+    subprocess.run([ff, "-loglevel", "error", "-y", *src, "-movflags", "+faststart", os.path.join(workdir, "s.mp4")],
+                   check=True, creationflags=subprocess_flags())
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if self.headers.get("User-Agent") != "YP-selftest":   # pleer o'zi bu sarlavhani yubormaydi
+                self.send_error(403)
+                return
+            super().do_GET()
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=workdir))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        res = []
+        for name, path in (("hls", "/hls/p.m3u8"), ("mp4", "/s.mp4")):
+            n, err = _play_frames(stream_proxy.get().register(base + path, {"User-Agent": "YP-selftest"}))
+            res.append((name, n, err))
+    finally:
+        srv.shutdown()
+    ok = all(n >= 10 for _, n, _ in res)
+    return ok, "oqim test: " + ", ".join(f"{name} {n} kadr" + (f" ({err})" if err else "") for name, n, err in res)
 
 
 def _selftest_video(ff: str, workdir: str) -> tuple[bool, str]:

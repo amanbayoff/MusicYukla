@@ -40,6 +40,7 @@ DEFAULTS = {
     "autostart": False,           # Windows bilan birga (kichraytirilgan) ishga tushish
     "normalize": True,            # ovozni tenglash (loudnorm -14 LUFS), faqat audio yuklashlarga
     "rate_limit_kbs": 0,          # umumiy tezlik chegarasi, KB/s (0 = cheklovsiz)
+    "stream_fallback": "ask",     # oqim ochilmasa: ask (keshga yuklashni so'rash) | always | never
     "on_exists": "auto",          # fayl bor bo'lsa: auto | skip | overwrite | rename
     "after_all": "none",          # navbat tugagach: none | sleep | shutdown (faqat shu seansga, saqlanmaydi)
     "notify": True,               # partiya tugaganda Windows bildirishnomasi (oyna orqada bo'lsa)
@@ -90,6 +91,8 @@ class Settings:
             self._data["theme"] = "system"
         if self._data["rate_limit_kbs"] not in RATE_LIMITS:
             self._data["rate_limit_kbs"] = 0
+        if self._data["stream_fallback"] not in ("ask", "always", "never"):
+            self._data["stream_fallback"] = "ask"
         if self._data["on_exists"] not in ("auto", "skip", "overwrite", "rename"):
             self._data["on_exists"] = "auto"
         # kompyuterni o'chirish/uxlatish tanlovi xavfli: keyingi ochilishda o'z-o'zidan qayta yoqilmasin

@@ -347,7 +347,8 @@ def stream_video(url: str, max_h: int = 720) -> dict:
     with yt_dlp.YoutubeDL(_ydl_opts(format=fmt)) as ydl:
         info = ydl.extract_info(url, download=False)
     return {
-        "url": info.get("url"), "title": info.get("title") or "", "uploader": info.get("channel") or info.get("uploader") or "",
+        "url": info.get("url"), "headers": info.get("http_headers") or {}, "protocol": info.get("protocol") or "",
+        "title": info.get("title") or "", "uploader": info.get("channel") or info.get("uploader") or "",
         "view_count": info.get("view_count") or 0, "like_count": info.get("like_count") or 0,
         "timestamp": info.get("timestamp") or 0, "upload_date": info.get("upload_date") or "",
         "description": info.get("description") or "", "duration": info.get("duration") or 0,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPropertyAnimation, QRectF, Qt, QTimer
 from PySide6.QtGui import QLinearGradient, QPainter, QPainterPath, QPixmap
-from PySide6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMessageBox,
+from PySide6.QtWidgets import (QCheckBox, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMessageBox,
                                QPushButton, QSizePolicy, QWidget)
 
 from . import icons
@@ -165,3 +165,31 @@ def ask(parent, title: str, text: str) -> bool:
     box.setDefaultButton(yes)
     box.exec()
     return box.clickedButton() is yes
+
+
+def ask_cache(parent, settings, name: str, why: str, on_yes, on_no=None) -> QMessageBox:
+    """Oqim ochilmadi: "keshga yuklab ko'rsatilsinmi?" (oynani to'xtatmaydi). "Eslab qolish" belgilansa,
+    javob stream_fallback sozlamasiga yoziladi (always/never)."""
+    from app.i18n import t
+    box = QMessageBox(parent)
+    box.setWindowTitle(t("cache_ask_title"))
+    box.setText(t("cache_ask_text", name=name or "video", e=why or "-"))
+    box.setIcon(QMessageBox.Icon.Question)
+    yes = box.addButton(t("cache_ask_yes"), QMessageBox.ButtonRole.YesRole)
+    box.addButton(t("cancel"), QMessageBox.ButtonRole.NoRole)
+    box.setDefaultButton(yes)
+    cb = QCheckBox(t("cache_ask_remember"), box)    # ota bilan: Python obyekti yig'ilsa ham o'chib ketmasin
+    box.setCheckBox(cb)
+    box.setModal(False)
+
+    def done(*_):
+        ok = box.clickedButton() is yes
+        if cb.isChecked():
+            settings.set("stream_fallback", "always" if ok else "never")
+        (on_yes if ok else (on_no or (lambda: None)))()
+
+    box.finished.connect(done)
+    box.yes_button = yes
+    box.show()
+    return box
+

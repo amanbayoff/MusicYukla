@@ -11,13 +11,14 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QSlider, QVBoxLayout, QWidget
 from app.errors import friendly
 from app.i18n import t
 from app.models import Track
-from app.paths import cache_dir
+from app import stream_proxy
+from app.paths import append_log, cache_dir
 
 from . import icons
 from .async_util import run_async
 from .images import ImageLoader
 from .theme import C
-from .widgets import button, draw_image, label
+from .widgets import ask_cache, button, draw_image, label
 
 try:
     from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -136,6 +137,7 @@ class MiniPlayer(QFrame):
     def play_track(self, tr: Track, queue: list[Track] | None = None):
         if queue is not None:
             self.queue = list(queue)
+        self._close_ask()
         self.current = tr
         self._fallback_tried = False
         self._fallback_busy = False
@@ -160,8 +162,14 @@ class MiniPlayer(QFrame):
         if not isValid(self) or req != self._req or not info.get("url"):
             return
         self.sub.setText(self.current.artist_text if self.current else "")
-        self.player.setSource(QUrl(info["url"]))
+        self.player.setSource(QUrl(stream_proxy.wrap(info)))
         self.player.play()
+
+    def _close_ask(self):
+        box = getattr(self, "ask_box", None)
+        if box is not None and isValid(box) and box.isVisible():
+            box.reject()
+        self.ask_box = None
 
     def _stream_failed(self, req, err):
         # oyna qayta qurilgan (til/mavzu) - eski pleer o'chirilgan, kechikkan javob e'tiborsiz
@@ -171,15 +179,15 @@ class MiniPlayer(QFrame):
         self.sub.setText(t("player_err", e=friendly(err)))
 
     def _fallback_local(self):
-        """To'g'ridan-to'g'ri oqim ochilmasa: audio vaqtinchalik keshga yuklanib, o'sha joydan ijro etiladi."""
-        if not self.current or self._fallback_tried:
+        """Oxirgi chora: audio vaqtinchalik keshga yuklanib, o'sha joydan ijro etiladi."""
+        if not self.current:
             return False
         self._fallback_tried = True
         self._fallback_busy = True
         self._req += 1
         req = self._req
         vid = self.current.video_id
-        self.sub.setText(t("player_loading"))
+        self.sub.setText(t("cache_loading"))
         folder = os.path.join(cache_dir(), "preview")
         os.makedirs(folder, exist_ok=True)
         for f in os.listdir(folder):  # eski fayllar
@@ -236,6 +244,7 @@ class MiniPlayer(QFrame):
             self.play_track(pv)
 
     def stop(self):
+        self._close_ask()
         if self.player:
             self.player.stop()
 
@@ -275,9 +284,32 @@ class MiniPlayer(QFrame):
         """To'g'ridan-to'g'ri oqim ochilmadi. QMediaPlayer bitta xato uchun ham mediaStatusChanged(InvalidMedia),
         ham errorOccurred yuboradi: birinchisi zaxirani boshlaydi, ikkinchisi esa zaxira yuklanayotganda
         "Не удалось воспроизвести" deb yozib qo'yardi. Endi zaxira ishlayotgan paytda xato ko'rsatilmaydi."""
-        if self._fallback_local() or self._fallback_busy:
+        if self._fallback_busy:
+            return
+        if self._fallback_tried or not self.current:
+            self.sub.setText(t("player_err", e=why))
+            return
+        self._fallback_tried = True
+        append_log(f"audio stream failed: {why} | proxy: {'; '.join(stream_proxy.recent_errors())} | "
+                   f"{self.current.video_id}")
+        mode = self.settings.get("stream_fallback")
+        if mode == "always" and self._fallback_local():
             return
         self.sub.setText(t("player_err", e=why))
+        if mode != "ask":
+            return
+        self._fallback_busy = True
+        req = self._req
+
+        def yes():
+            if isValid(self) and req == self._req:
+                self._fallback_local()
+
+        def no():
+            if isValid(self) and req == self._req:
+                self._fallback_busy = False
+
+        self.ask_box = ask_cache(self.window(), self.settings, self.current.title, why, yes, no)
 
     def _update_buttons(self):
         playing = bool(self.player) and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState

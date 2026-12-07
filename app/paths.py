@@ -7,7 +7,7 @@ import sys
 
 APP_NAME = "YuklaPro"
 LEGACY_NAME = "MusicYukla"  # 1.3.x gacha: sozlamalar shu papkalarda edi (migrate_legacy ko'chiradi)
-APP_VERSION = "1.4.4"
+APP_VERSION = "1.4.5"
 
 
 def is_frozen() -> bool:
@@ -39,6 +39,19 @@ def partial_dir() -> str:
     path = os.path.join(base, APP_NAME, "partial")
     os.makedirs(path, exist_ok=True)
     return path
+
+
+def append_log(text: str) -> None:
+    """error.log ga qisqa yozuv (diagnostika, masalan oqim nega ochilmagani)."""
+    import time
+    try:
+        log = os.path.join(data_dir(), "error.log")
+        if os.path.isfile(log) and os.path.getsize(log) > 1_000_000:
+            os.remove(log)
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text.rstrip() + "\n")
+    except OSError:
+        pass
 
 
 def _exe(name: str) -> str:

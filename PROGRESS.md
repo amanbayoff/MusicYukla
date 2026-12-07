@@ -223,3 +223,13 @@ pytest 131/6 skip (Linux), smoke 143/143. Windows'da (_MEI qulfi, Explorer havol
 1.4.4 ga qo'shildi. Video pleer: sahifadan chiqishda `pause()` faqat PlayingState'da ishlardi; `stream_video` yoki
 zaxira `fetch_preview` kechikib kelsa `play()` ko'rinmaydigan sahifada chaqirilardi. `VideoPlayer._autoplay`:
 `load`/`toggle` da yoqiladi, `pause` da o'chadi; `_got`/`_play_file` faqat yoqiq bo'lsa o'ynaydi. smoke 147/147.
+
+### 23 [x]
+1.4.5. Oqim: `app\stream_proxy.py` - 127.0.0.1 dagi ichki server (ThreadingMixIn, token -> asl URL + yt-dlp
+http_headers). Fayl: pleer Range'i uzatiladi, asl manbadan 10 MB bo'laklab olinadi (YouTube katta bo'laklarni
+sekinlashtiradi), Range'siz manba ham ishlaydi. HLS: ro'yxat qayta yoziladi (segmentlar, ichki ro'yxatlar, URI="").
+`stream_video`/`stream_info` endi headers+protocol qaytaradi, pleerlar `stream_proxy.wrap(info)` ni ochadi.
+Zaxira (keshga yuklash) sozlamasi `stream_fallback` ask|always|never, savol `widgets.ask_cache` (oynani to'xtatmaydi,
+"Eslab qolish"). Oqim xatosi error.log ga. selftest: `_selftest_stream` (HLS kengaytmasiz segmentlar + mp4, sarlavha
+talab qiladigan lokal server) - Windows CI'da Qt pleer proxy orqali ijro etishi tekshiriladi.
+Haqiqiy YouTube oqimi (googlevideo, Windows) bulutda sinalmagan: tarmoq yopiq.
