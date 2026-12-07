@@ -18,9 +18,14 @@ os.environ.update(QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen")
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(TMP, "shots")
 os.makedirs(SHOTS, exist_ok=True)
 
-from PySide6.QtCore import Qt  # noqa: E402
+if hasattr(os, "geteuid") and os.geteuid() == 0:
+    os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")   # root (bulut konteyneri): Chromium sandbox yo'q
+
+from PySide6.QtCore import QCoreApplication, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QPainter, QPixmap  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
+
+QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)  # ichki brauzer uchun
 
 from app.config import Settings  # noqa: E402
 from app.downloader import DownloadManager  # noqa: E402
@@ -125,9 +130,46 @@ ctx.theme = ThemeManager(app, ctx.settings)
 ctx.ytdlp_source = "bundled"
 ctx.rebuild_window = lambda: None
 
-from ui.main_window import ARTIST, DOWNLOADS, HOME, LINKS, SETTINGS, WATCH, YOUTUBE, MainWindow  # noqa: E402
+from ui.main_window import ARTIST, DOWNLOADS, HOME, LINKS, SETTINGS, YOUTUBE, MainWindow  # noqa: E402
 import fake_media  # noqa: E402,F401  (app.media funksiyalarini soxtasiga almashtiradi)
+from PySide6.QtCore import QObject, QUrl, Signal  # noqa: E402
+import ui.web as _web  # noqa: E402
 
+_web.HOME_URL = QUrl.fromLocalFile(fake_media.HOME_FILE).toString()   # internetsiz soxta "YouTube"
+
+
+class FakeEngine(QObject):
+    """Musiqa pleeri dvigateli (WebAudio) soxtasi: chaqiruvlar yoziladi, holat qo'lda yuboriladi."""
+    state = Signal(dict)
+    ended = Signal()
+    failed = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.vid, self.volume, self.calls = "", 1.0, []
+
+    def load(self, vid, url=None):
+        self.vid = vid
+        self.calls.append(("load", vid))
+
+    def play(self):
+        self.calls.append("play")
+
+    def pause(self):
+        self.calls.append("pause")
+
+    def seek(self, sec):
+        self.calls.append(("seek", sec))
+
+    def set_volume(self, v):
+        self.volume = v
+
+    def stop(self):
+        self.vid = ""
+        self.calls.append("stop")
+
+import ui.player as _plm  # noqa: E402
+_plm.MiniPlayer.engine_factory = FakeEngine
 win = MainWindow(ctx)
 win.resize(1366, 860)
 win.show()
@@ -292,50 +334,51 @@ check("Internet" in win.search_page.status.text(), "Internet yo'q xabari: " + wi
 shot("13_search_offline")
 FakeYTMusic.fail = None
 
-# ---------------- YouTube
+# ---------------- YouTube (ichki brauzer)
 win.theme.set_mode("dark")
+check(win.youtube.view is None, "YouTube: brauzer dastur ochilishida yuklanmaydi (faqat bo'lim ochilganda)")
 win.show_page(YOUTUBE)
-wait(lambda: win.youtube.panel.model.rows, name="yt load")
-yp = win.youtube.panel
-check(len(yp.model.rows) > 0, "YouTube: chip bo'yicha videolar yuklandi")
-check("dublikat" in win.youtube.sub.text(), "YouTube: dublikat yashirildi xabari: " + win.youtube.sub.text())
-shot("16_youtube_dark")
-win.search.setText("Bojalar")
+yb = win.youtube
+wait(lambda: yb.view is not None and yb.view.url().toString() == _web.HOME_URL, 20, "web home")
+_st = []
+wait(lambda: (yb.view.page().runJavaScript("(function(){var v=document.getElementById('v');"
+                                          "return v?v.currentTime:-1})()", 0, _st.append), _st and _st[-1] and _st[-1] > 0.3)[1],
+     20, "web video")
+check(_st and isinstance(_st[-1], float) and _st[-1] > 0.3, f"YouTube: ichki brauzerda video ijro etilyapti ({_st[-1:]})")
+check(not yb.btn_dl.isEnabled(), "YouTube: bosh sahifada 'Yuklab olish' o'chiq")
+shot("16_youtube_browser")
+win.show_page(HOME)                         # bo'limdan chiqildi -> video to'xtaydi
+_p = []
+wait(lambda: (yb.view.page().runJavaScript("document.getElementById('v').paused", 0, _p.append), _p and _p[-1] is True)[1],
+     10, "web pause")
+check(_p and _p[-1] is True, "YouTube: boshqa bo'limga o'tilsa video fonda o'ynab qolmaydi")
+win.show_page(YOUTUBE)
+win.search.setText("Bojalar yangi")
 win._do_search()
-wait(lambda: win.youtube.query == "Bojalar" and yp.model.rows and win.youtube.status.isHidden(), name="yt search")
-titles = [m.title for m in yp.model.rows]
-print("   yt:", titles)
-yor = [m for m in yp.model.rows if "yor" in m.title.lower() and "remix" not in m.title.lower()]
-check(len(yor) == 1 and yor[0].view_count == 5_000_000 and yor[0].duration_s == 260,
-      "YouTube: 'Yor' 4 kanaldan bitta qoldi (eng ko'p ko'rilgan, uzunroq)")
-check(any("remix" in x.lower() for x in titles), "YouTube: Remix alohida qoldi")
-shot("17_youtube_search")
-yp.model.toggle(0)
-yp.model.toggle(1)
-win.youtube.actions.picker._set(win.youtube.actions.picker.height_, 720)
-win.youtube.actions._sel()
+check(yb.url().startswith("https://www.youtube.com/results?search_query=Bojalar+yangi"),
+      "YouTube: yuqoridagi qidiruv YouTube'da qidiradi: " + yb.url())
+yb.open("https://www.youtube.com/watch?v=abcdefghij1&t=30s")
+wait(lambda: yb.btn_dl.isEnabled(), 10, "dl enabled")
+check(yb.btn_dl.isEnabled() and yb.address.text().startswith("https://www.youtube.com/watch?v=abcdefghij1"),
+      "YouTube: video sahifasida 'Yuklab olish' yoqiladi")
+_n = len(ctx.manager.batches)
+_acts = [a_ for a_ in yb.dl_menu.actions() if not a_.isSeparator()]
+check(len(_acts) == 8, f"YouTube: 'Yuklab olish' menyusida 7 format + 'Boshqa formatlar' ({len(_acts)})")
+_acts[2].trigger()                          # 720p MP4
+wait(lambda: len(ctx.manager.batches) > _n, 10, "web dl")
 bv = ctx.manager.batches[-1]
-check(all(it.track.opts.get("height") == 720 and it.track.video_id.endswith("|v720mp4") for it in bv.items),
-      "YouTube: tanlangan format (720p MP4) partiyaga o'tdi")
-pump(60)
-shot("18_youtube_downloading")
+check(len(bv.items) == 1 and getattr(bv.items[0].track, "opts", {}).get("height") == 720
+      and bv.items[0].track.video_id.endswith("abcdefghij1|v720mp4"), "YouTube: brauzerdagi video 720p MP4 navbatga qo'shildi")
 wait(lambda: bv.finished, 15, "yt batch")
-check(bv.counts()["done"] == 2, "YouTube: 2 video yuklandi")
-check(win.is_downloaded(yp.model.rows[0]), "YouTube: kartada ✓ belgisi")
-# ko'rish
-win.play(yp.model.rows[2], list(yp.model.rows))
-check(win.stack.currentIndex() == WATCH, "Video ko'rish sahifasi ochildi")
-wait(lambda: "layk" in win.watch.stats.text(), 8, "watch info")
-check("layk" in win.watch.stats.text(), "Ko'rish: ma'lumot (ko'rish, sana, layk) yuklandi")
-check(win.watch.next_model.rows and all(m.base != win.watch.current.base for m in win.watch.next_model.rows),
-      "Ko'rish: 'Keyingi videolar' ro'yxati")
-pump(1500)
-shot("19_watch_dark")
-cur = win.watch.current.base
-win.watch.play_next()
-check(win.watch.current.base != cur, "Ko'rish: keyingi videoga o'tish")
-win.go_back()
-check(win.stack.currentIndex() == YOUTUBE, "Orqaga: YouTube sahifasiga qaytdi")
+check(bv.counts()["done"] == 1, "YouTube: video yuklandi")
+_acts[-1].trigger()                         # Boshqa formatlar -> havola sahifasi
+check(win.stack.currentIndex() == LINKS and "abcdefghij1" in win.links.input.toPlainText(),
+      "YouTube: 'Boshqa formatlar va pleylist' havola sahifasida ochildi")
+wait(lambda: win.links.btn_analyze.isEnabled(), 10, "links from web")
+win.open_video(fake_media.media_from_info({"id": "abcdefghij2", "title": "V2", "ie_key": "Youtube",
+                                           "url": "https://www.youtube.com/watch?v=abcdefghij2"}))
+check(win.stack.currentIndex() == YOUTUBE and "abcdefghij2" in yb.url(), "Havoladagi videoni ochish -> ichki brauzer")
+yb.open(_web.HOME_URL)
 
 # ---------------- Havoladan yuklash
 win.show_page(LINKS)
@@ -360,10 +403,8 @@ win.theme.toggle()
 pump(100)
 shot("21_links_light")
 win.show_page(YOUTUBE)
+pump(500)
 shot("22_youtube_light")
-win.open_video(yp.model.rows[0], list(yp.model.rows))
-pump(800)
-shot("23_watch_light")
 win.theme.toggle()
 win.show_page(HOME)
 
@@ -836,129 +877,45 @@ shot("47_downloads_sizes")
 check(all(not _c.toggles for _c in _dp.cards.values() if _c.batch.finished and _c.batch.complete),
       "Yuklashlar: tugagan partiyalarda ⏸ tugmalari yo'q")
 
-# ---------------- Pleer: oqim ochilmasa zaxira yuklanayotganda xato chiqmasin (InvalidMedia + errorOccurred)
-import ui.player as _plm  # noqa: E402
-import ui.youtube_page as _ypm  # noqa: E402
-from PySide6.QtMultimedia import QMediaPlayer as _QMP  # noqa: E402
+# ---------------- Musiqa pleeri (dvigatel - ko'rinmaydigan YouTube sahifasi; bu yerda soxtasi)
 from app.models import Track as _Tr  # noqa: E402
-_jobs = []
-_ra = (_plm.run_async, _ypm.run_async)
-_plm.run_async = _ypm.run_async = lambda fn, *a, on_done=None, on_error=None, **k: _jobs.append((on_done, on_error))
 _mp = win.player
-from app import stream_proxy as _spx  # noqa: E402
-ctx.settings.set("stream_fallback", "ask")
-_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
-_jobs[-1][0]({"url": "https://rr1.googlevideo.com/videoplayback?id=1", "headers": {"User-Agent": "UA"}})
-check(_mp.player.source().toString().startswith(f"http://127.0.0.1:{_spx.get().port}/s/"),
-      "Mini-pleer: musiqa keshga yuklanmasdan ichki oqim serveri orqali ochiladi")
-_mp._on_status(_QMP.MediaStatus.InvalidMedia)          # oqim ochilmadi -> keshga yuklash so'raladi
-_mp._on_error(_QMP.Error.ResourceError, "media")       # o'sha xatoning ikkinchi signali
-check(_mp.ask_box is not None and _mp.ask_box.isVisible() and len(_jobs) == 1
-      and _mp.sub.text() == t("player_err", e="media"),
-      "Mini-pleer: oqim ochilmasa keshga yuklash so'raladi (o'zi yuklamaydi)")
-pump(30)
-shot("47_cache_ask")
-_mp.ask_box.yes_button.click()
-check(_mp.sub.text() == t("cache_loading") and len(_jobs) == 2 and not _mp.ask_box.isVisible(),
-      "Mini-pleer: 'Keshga yuklash' bosilsa zaxira boshlanadi")
-_jobs[-1][1](RuntimeError("tarmoq yo'q"))
-check(_mp.sub.text() != t("cache_loading") and not _mp._fallback_busy, "Mini-pleer: zaxira ham o'xshamasa xato ko'rsatiladi")
-_jobs.clear()
-_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
-_mp._on_status(_QMP.MediaStatus.InvalidMedia)
-_mp.ask_box.checkBox().setChecked(True)
-_mp.ask_box.reject()
-check(ctx.settings.get("stream_fallback") == "never" and len(_jobs) == 1 and not _mp._fallback_busy,
-      "Mini-pleer: rad etib 'Eslab qolish' -> sozlama 'never'")
-_jobs.clear()
-_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
-_mp._on_status(_QMP.MediaStatus.InvalidMedia)
-check(_mp.ask_box is None and len(_jobs) == 1 and _mp.sub.text() == t("player_err", e="media"),
-      "Mini-pleer: 'never' - faqat xato, so'ralmaydi")
-ctx.settings.set("stream_fallback", "always")
-_jobs.clear()
-_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
-_mp._on_status(_QMP.MediaStatus.InvalidMedia)
-check(_mp.ask_box is None and len(_jobs) == 2 and _mp.sub.text() == t("cache_loading"),
-      "Mini-pleer: 'always' - so'ramasdan keshga yuklanadi")
-ctx.settings.set("stream_fallback", "ask")
+_q = [_Tr("aaaaaaaaaa1", "Birinchi", ["Artist"]), _Tr("aaaaaaaaaa2", "Ikkinchi", ["Artist"])]
+_mp.play_track(_q[0], _q)
+_eng = _mp.engine
+check(isinstance(_eng, FakeEngine) and _eng.calls[-1] == ("load", "aaaaaaaaaa1") and _mp.sub.text() == t("player_loading"),
+      "Mini-pleer: qo'shiq YouTube sahifasida ochiladi (keshga yuklanmaydi)")
+_eng.state.emit({"t": 5.2, "d": 200, "paused": False, "ended": False, "ad": False, "err": ""})
+check(_mp._playing and _mp.btn_play.property("icon_name") == "pause" and _mp.time.text() == "0:05 / 3:20"
+      and _mp.sub.text() == "Artist" and _mp.pos.maximum() == 200, "Mini-pleer: vaqt, davomiylik va ⏸ holati")
+_eng.state.emit({"t": 0, "d": 15, "paused": False, "ended": False, "ad": True, "err": ""})
+check(_mp.sub.text() == t("player_ad") and _mp.pos.maximum() == 200, "Mini-pleer: reklama paytida 'Reklama…'")
+_mp.toggle()
+check(_eng.calls[-1] == "pause" and not _mp._playing and _mp.btn_play.property("icon_name") == "play",
+      "Mini-pleer: ⏸ bosilsa to'xtaydi")
+_mp.toggle()
+check(_eng.calls[-1] == "play" and _mp._playing, "Mini-pleer: ▶ bosilsa davom etadi")
+_mp.pos.setValue(90)
+_mp._seek()
+check(_eng.calls[-1] == ("seek", 90), "Mini-pleer: vaqt chizig'i bo'yicha o'tkazish")
+_mp.vol.setValue(40)
+check(abs(_eng.volume - 0.4) < 1e-6 and ctx.settings.get("volume") == 40, "Mini-pleer: ovoz balandligi")
+_eng.ended.emit()
+check(_mp.current.video_id == "aaaaaaaaaa2" and _eng.calls[-1] == ("load", "aaaaaaaaaa2"),
+      "Mini-pleer: qo'shiq tugasa keyingisi boshlanadi")
+_eng.ended.emit()
+check(_eng.calls[-1] == "stop" and not _mp._playing, "Mini-pleer: oxirgisi tugasa sahifa bo'shatiladi")
+_mp.toggle()
+check(_eng.calls[-1] == ("load", "aaaaaaaaaa2"), "Mini-pleer: to'xtagandan keyin ▶ qaytadan ochadi")
+_eng.failed.emit("Video unavailable")
+check(_mp.sub.text() == t("player_err", e="Video unavailable") and not _mp._playing, "Mini-pleer: xato tushunarli ko'rsatiladi")
+win.open_video(fake_media.media_from_info({"id": "abcdefghij3", "title": "V3", "ie_key": "Youtube",
+                                           "url": "https://www.youtube.com/watch?v=abcdefghij3"}))
+_eng.state.emit({"t": 1, "d": 200, "paused": False, "ended": False, "ad": False, "err": ""})
+win.youtube.audible.emit(True)
+check(_eng.calls[-1] == "pause", "Mini-pleer: YouTube'da video ovozi chiqsa musiqa to'xtaydi")
 _mp.stop()
-_jobs.clear()
-_vp = win.watch.video
-_vp.load("https://www.youtube.com/watch?v=abcdefghijk")
-_jobs[-1][0]({"url": "https://manifest.googlevideo.com/api/manifest/hls_playlist/x", "protocol": "m3u8_native",
-              "headers": {"User-Agent": "UA"}, "title": "Sinov video"})
-check(_vp.player.source().toString().startswith(f"http://127.0.0.1:{_spx.get().port}/s/")
-      and _vp.player.source().toString().endswith("index.m3u8"),
-      "Video pleer: video keshga yuklanmasdan ichki oqim serveri orqali (HLS) ochiladi")
-_vp._on_status(_QMP.MediaStatus.InvalidMedia)
-_vp._on_error(_QMP.Error.ResourceError, "media")
-check(_vp.ask_box is not None and _vp.ask_box.isVisible() and len(_jobs) == 1
-      and "Sinov video" in _vp.ask_box.text() and _vp.msg.text() == t("video_err", e="media"),
-      "Video pleer: oqim ochilmasa keshga yuklash so'raladi, xato bir marta")
-_vp.ask_box.yes_button.click()
-check(_vp.msg.text() == t("cache_loading") and len(_jobs) == 2 and _vp.stack.currentWidget() is _vp.msg,
-      "Video pleer: 'Keshga yuklash' bosilsa zaxira boshlanadi")
-_vp.load("https://www.youtube.com/watch?v=abcdefghijk")
-_jobs[-1][0]({"url": "http://127.0.0.1:9/x.mp4"})
-_vp._on_status(_QMP.MediaStatus.InvalidMedia)
-_bx = _vp.ask_box
-win._set_page(WATCH)
-win.go_back()
-check(_bx is not None and not _bx.isVisible() and not _vp._fallback_busy,
-      "Video pleer: sahifadan chiqilsa savol oynasi yopiladi")
-_vp.stop()
-win.show_page(SETTINGS)
-pump(50)
-check(win.settings_page.cmb_sfb.itemData(win.settings_page.cmb_sfb.currentIndex()) == "ask",
-      "Sozlama: 'Oqim ochilmasa' standart - so'rash")
-win.settings_page.cmb_sfb.setCurrentIndex(win.settings_page.cmb_sfb.findData("never"))
-check(ctx.settings.get("stream_fallback") == "never", "Sozlama: 'Oqim ochilmasa' saqlanadi")
-ctx.settings.set("stream_fallback", "ask")
-# video yuklanayotganda orqaga qaytildi: yuklash tugagach fonda o'ynamasligi kerak (asosiy va zaxira yo'l)
-_plays = []
-_orig_play = _vp.player.play
-_vp.player.play = lambda: _plays.append(1)
-for _path in ("stream", "fallback"):
-    _jobs.clear()
-    _plays.clear()
-    win._set_page(WATCH)
-    _vp.load("https://www.youtube.com/watch?v=abcdefghijk")
-    win.go_back()
-    if _path == "stream":
-        _jobs[-1][0]({"url": "http://127.0.0.1:9/x.mp4"})
-    else:
-        ctx.settings.set("stream_fallback", "always")
-        _jobs[-1][0]({"url": ""})               # oqim yo'q -> zaxira (keshga yuklash, so'ramasdan)
-        _jobs[-1][0]("/yoq/video.mp4")
-        ctx.settings.set("stream_fallback", "ask")
-    check(not _plays, f"Video pleer: sahifadan chiqilgach yuklangan video fonda o'ynamaydi ({_path})")
-_vp.toggle()
-check(_plays == [1], "Video pleer: qaytib ▶ bosilsa o'ynaydi")
-_plays.clear()
-_vp.load("https://www.youtube.com/watch?v=abcdefghijk")
-_jobs[-1][0]({"url": "http://127.0.0.1:9/x.mp4"})
-check(_plays == [1], "Video pleer: sahifada turganda video o'zi boshlanadi")
-_vp.player.play = _orig_play
-_vp.stop()
-# oyna qayta qurilib, eski pleer o'chirilgandan keyin kechikkan javob kelsa - xato bo'lmasin (1.4.0 error.log)
-_jobs.clear()
-ctx.settings.set("stream_fallback", "always")
-_mp2 = _plm.MiniPlayer(ctx.settings)
-_mp2.play_track(_Tr("zzzzzzzzzzz", "O'chadigan", ["A"]))
-_mp2._on_status(_QMP.MediaStatus.InvalidMedia)
-ctx.settings.set("stream_fallback", "ask")
-import shiboken6 as _sb  # noqa: E402
-_sb.delete(_mp2)
-try:
-    _jobs[-1][0]("/yoq/fayl.m4a")
-    _jobs[-2][1](RuntimeError("x"))
-    _ok_del = True
-except RuntimeError as _e:
-    _ok_del = False
-    print("   ", _e)
-check(_ok_del, "Mini-pleer: o'chirilgan pleerga kechikkan javob xato bermaydi")
-_plm.run_async, _ypm.run_async = _ra
+win.show_page(HOME)
 
 # ---------------- Sozlamalar -> Tozalash
 from app.paths import cache_dir as _cd, partial_dir as _pd  # noqa: E402
@@ -971,7 +928,7 @@ win.show_page(SETTINGS)
 _cl.spots = {}
 _cl.scan_clean()
 wait(lambda: _cl.spots, 10, "clean scan")
-check(set(_cl.spots) == {"cache", "partial", "update", "temp"} and _cl.spots["partial"].size >= 300_000
+check(set(_cl.spots) == {"cache", "web", "partial", "update", "temp"} and _cl.spots["partial"].size >= 300_000
       and _cl.clean_rows["partial"]["btn"].isEnabled() and "partial" in _cl.clean_rows["partial"]["path"].text()
       and _cl.clean_rows["partial"]["size"].text() != _t("clean_scanning"),
       "Tozalash: papka, hajm va o'chirish tugmasi ko'rsatildi")

@@ -52,6 +52,8 @@ echo.
 echo TAYYOR: %cd%\dist\YuklaPro\YuklaPro.exe  (papka - installer uchun)
 echo TAYYOR: %cd%\dist\YuklaPro-Portable.exe  (bitta fayl - istalgan kompyuterga ko'chirib ishga tushirish mumkin)
 
+rem CI sinovi (windows-tests.yml): installer kerak emas
+if defined YUKLAPRO_NO_INSTALLER exit /b 0
 echo [5/5] Inno Setup: o'rnatuvchi (installer) yig'ilmoqda...
 call :findiscc
 if not defined ISCC (

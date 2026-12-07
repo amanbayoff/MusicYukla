@@ -4,6 +4,24 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.5.0 — 2026-12-07
+
+### O'zgardi
+- **"YouTube" bo'limi endi dastur ichidagi brauzer.** Ichida haqiqiy youtube.com ochiladi: qidiruv, tavsiyalar,
+  video ko'rish (butun ekran ham) - hammasi Chrome'dagidek ishlaydi, "Не удалось воспроизвести медиа" xatosi yo'q.
+  Tepada: orqaga/oldinga, yangilash, bosh sahifa, manzil satri (TikTok, Instagram havolasini ham ochish mumkin)
+  va **"Yuklab olish"** tugmasi - ochiq turgan videoni tanlangan formatda (MP4 sifati, MP3, M4A) navbatga qo'shadi.
+  "Boshqa formatlar va pleylist…" - "Havoladan yuklash" sahifasida batafsil.
+- **Musiqa pleeri ham brauzer orqali ishlaydi** (pastdagi panel o'zgarmadi): qo'shiq ko'rinmaydigan YouTube
+  sahifasida ijro etiladi, ▶/⏸, oldingi/keyingi, vaqt chizig'i va ovoz ishlaydi. Reklama chiqsa "Reklama…" deb
+  yoziladi va o'tkazib yuborish mumkin bo'lishi bilan o'tkaziladi.
+- Video va musiqa bir vaqtda eshitilmaydi: biri boshlansa, ikkinchisi to'xtaydi. YouTube bo'limidan chiqilganda
+  video to'xtaydi.
+- Brauzer faqat YouTube bo'limi yoki musiqa birinchi ochilganda ishga tushadi - dastur ochilishi sekinlashmaydi.
+  Brauzer keshi "Sozlamalar → Tozalash" da ko'rinadi (YouTube'ga kirish o'chmaydi).
+- Dastur hajmi kattalashdi (ichida brauzer dvigateli bor), eski video pleer va "Oqim ochilmasa" sozlamasi olib
+  tashlandi.
+
 ## 1.4.5 — 2026-12-07
 
 ### O'zgardi

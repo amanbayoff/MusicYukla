@@ -38,14 +38,17 @@ hiddenimports += ["xml.etree.ElementTree", "http.cookiejar", "sqlite3", "ctypes.
                   "hmac", "secrets", "uuid", "zlib", "lzma", "bz2", "getpass", "netrc", "shlex",
                   "unicodedata", "fileinput", "optparse", "email.utils", "html.parser"]
 
+# Ichki brauzer (Qt WebEngine) ishlatiladi: QtWebEngineCore/Widgets, ularning DLL bog'liqliklari (Qt6Quick, Qml,
+# WebChannel, Positioning, OpenGL) va QtWebEngineProcess.exe, resurslar (PyInstaller hook'i o'zi qo'shadi).
+# QtMultimedia endi kerak emas (video/musiqa brauzerda) - uning FFmpeg DLL'lari (~100 MB) kirmaydi.
 excludes = [
-    "tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
-    "PySide6.QtWebChannel", "PySide6.QtQuick", "PySide6.QtQuick3D", "PySide6.QtQml", "PySide6.Qt3DCore",
+    "tkinter", "PySide6.QtWebEngineQuick", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets",
+    "PySide6.QtQuick3D", "PySide6.Qt3DCore",
     "PySide6.Qt3DRender", "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtGraphs",
     "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtDesigner", "PySide6.QtBluetooth",
-    "PySide6.QtPositioning", "PySide6.QtLocation", "PySide6.QtSql", "PySide6.QtTest",
+    "PySide6.QtLocation", "PySide6.QtSql", "PySide6.QtTest",
     "PySide6.QtSensors", "PySide6.QtSerialPort", "PySide6.QtRemoteObjects", "PySide6.QtScxml",
-    "PySide6.QtHelp", "PySide6.QtOpenGLWidgets", "PySide6.QtSpatialAudio", "PySide6.QtTextToSpeech",
+    "PySide6.QtHelp", "PySide6.QtSpatialAudio", "PySide6.QtTextToSpeech",
     "matplotlib", "numpy", "pytest",
 ]
 
@@ -58,15 +61,16 @@ a = Analysis(
     excludes=excludes,
     noarchive=False,
 )
-# Ilova faqat QtCore/Gui/Widgets/Network/Multimedia/MultimediaWidgets ni ishlatadi. Quyidagilar Python
-# darajasida emas, DLL/plagin bog'liqligi orqali kirib qoladi (virtual klaviatura plagini -> Qt6Quick/Qml/OpenGL,
-# qpdf rasm plagini -> Qt6Pdf). Hech biri ishlatilmaydi. QTranslator yo'q -> Qt tarjimalari ham kerak emas.
+# Quyidagilar DLL/plagin bog'liqligi orqali kirib qoladi, lekin ishlatilmaydi (virtual klaviatura, qpdf rasm
+# plagini, Qt multimedia plaginlari). Qt tarjimalari kerak emas (QTranslator yo'q), faqat WebEngine
+# lokallari (qtwebengine_locales) qoladi - ularsiz brauzer ishlamaydi.
 import re
 _DROP = re.compile(
     r"^PySide6[\\/]("
-    r"translations[\\/].*"
+    r"translations[\\/](?!qtwebengine_locales).*"
     r"|opengl32sw\.dll"
-    r"|Qt6(Quick|Qml|QmlModels|QmlMeta|QmlWorkerScript|Pdf|OpenGL|OpenGLWidgets|VirtualKeyboard)\.dll"
+    r"|Qt6(Pdf|PdfQuick|VirtualKeyboard|VirtualKeyboardQml|Multimedia|MultimediaWidgets|MultimediaQuick)\.dll"
+    r"|plugins[\\/]multimedia[\\/].*"
     r"|plugins[\\/]platforminputcontexts[\\/].*"
     r"|plugins[\\/]generic[\\/].*"
     r"|plugins[\\/]imageformats[\\/]q(pdf|tiff|tga|wbmp|icns)\.dll"

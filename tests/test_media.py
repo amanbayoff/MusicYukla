@@ -14,7 +14,7 @@ import pytest  # noqa: E402
 from PySide6.QtGui import QColor, QGuiApplication, QImage  # noqa: E402
 
 from app import media  # noqa: E402
-from app.media import Media, dedupe_videos, find_urls, with_opts  # noqa: E402
+from app.media import find_urls, with_opts  # noqa: E402
 
 _app = QGuiApplication.instance() or QGuiApplication([])
 
@@ -86,23 +86,6 @@ def test_image_fallback(server, tmp_path):
     assert path.endswith(".jpg") and QImage(path).width() == 400
 
 
-def test_dedupe_videos():
-    def M(i, title, ch, views, dur=200):
-        return Media(video_id=f"youtube:{i}", base=f"youtube:{i}", title=title, artists=[ch], uploader=ch,
-                     view_count=views, duration_s=dur)
-    items = [M(1, "Bojalar - Yor (Official Video)", "UzMusic", 1_000_000),
-             M(2, "Yor", "Bojalar", 5_000_000),
-             M(3, "Bojalar - Yor (klip)", "Mega TV", 5_000_000, 260),
-             M(4, "Божалар - Ёр", "Kanal", 10),
-             M(5, "Bojalar - Yor (Remix)", "DJ", 900),
-             M(6, "Yor", "Boshqa Artist", 50),
-             M(2, "Yor", "Bojalar", 5_000_000)]
-    out, removed = dedupe_videos(items)
-    ids = [m.base for m in out]
-    assert ids == ["youtube:3", "youtube:5", "youtube:6"], ids  # teng ko'rishda uzunrog'i
-    assert removed == 3
-
-
 def test_fmt():
     from app.i18n import set_language
     set_language("uz")
@@ -124,25 +107,6 @@ def test_generic_site_logo_is_not_an_image():
                 "https://static.cdninstagram.com/rsrc.php/v3/yt/r/abc.png"):
         assert media._GENERIC_IMG.search(url)
     assert not media._GENERIC_IMG.search("https://i.pinimg.com/originals/76/64/90/7664909f.jpg")
-
-
-def test_dedupe_videos_unknown_views():
-    def M(i, views, dur):
-        return Media(video_id=f"youtube:{i}", base=f"youtube:{i}", title="Bojalar - Yor", artists=["X"],
-                     uploader="X", view_count=views, duration_s=dur)
-    # ma'lum ko'rish soni (hatto kam bo'lsa ham) noma'lumidan ustun, uzunligidan qat'i nazar
-    out, _ = dedupe_videos([M(1, 0, 900), M(2, 15, 100)])
-    assert [m.base for m in out] == ["youtube:2"]
-    out, _ = dedupe_videos([M(2, 15, 100), M(1, 0, 900), M(3, None, 950)])
-    assert [m.base for m in out] == ["youtube:2"]
-    # ikkalasi noma'lum -> uzunrog'i
-    out, _ = dedupe_videos([M(1, 0, 100), M(2, None, 300), M(3, 0, 200)])
-    assert [m.base for m in out] == ["youtube:2"]
-    # ikkalasi ma'lum -> ko'prog'i; teng bo'lsa uzunrog'i
-    out, _ = dedupe_videos([M(1, 500, 400), M(2, 900, 100)])
-    assert [m.base for m in out] == ["youtube:2"]
-    out, _ = dedupe_videos([M(1, 500, 100), M(2, 500, 300)])
-    assert [m.base for m in out] == ["youtube:2"]
 
 
 def test_progress_reports_bytes(server, tmp_path):

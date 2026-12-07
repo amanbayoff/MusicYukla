@@ -84,17 +84,6 @@ class SettingsPage(ScrollPage):
         self.cmb_exists.currentIndexChanged.connect(self._on_exists)
         form.addRow(t("s_on_exists"), self.cmb_exists)
 
-        self.cmb_sfb = QComboBox()
-        for key in ("ask", "always", "never"):
-            self.cmb_sfb.addItem(t("sfb_" + key), key)
-        self.cmb_sfb.setCurrentIndex(max(0, self.cmb_sfb.findData(s.get("stream_fallback"))))
-        self.cmb_sfb.currentIndexChanged.connect(lambda i: s.set("stream_fallback", self.cmb_sfb.itemData(i)))
-        sbox = QVBoxLayout()
-        sbox.setSpacing(6)
-        sbox.addWidget(self.cmb_sfb)
-        sbox.addWidget(label(t("sfb_hint"), "Small", wrap=True))
-        form.addRow(t("s_stream_fb"), sbox)
-
         self.cmb_after = QComboBox()
         for key in ("none", "sleep", "shutdown"):
             self.cmb_after.addItem(t("after_" + key), key)
@@ -342,6 +331,10 @@ class SettingsPage(ScrollPage):
         self.btn_clean_refresh.setEnabled(False)
         self.lbl_clean.setText(t("clean_scanning"))
         keep, busy = self._clean_args()
+        from .web import profile_alive
+        prof = profile_alive()
+        if prof is not None and "web" in keys:
+            prof.clearHttpCache()          # brauzer ishlayotgan bo'lsa, keshni o'zi tozalaydi (fayllar band)
 
         def work():
             # o'chirishdan oldin qayta ko'riladi: shu orada navbatga qo'shilganlar o'chib ketmasin
@@ -397,13 +390,6 @@ class SettingsPage(ScrollPage):
         val = self.cmb_exists.itemData(i)
         self.ctx.settings.set("on_exists", val)
         downloader.ON_EXISTS = val
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        # "Eslab qolish" savol oynasidan o'zgargan bo'lishi mumkin
-        self.cmb_sfb.blockSignals(True)
-        self.cmb_sfb.setCurrentIndex(max(0, self.cmb_sfb.findData(self.ctx.settings.get("stream_fallback"))))
-        self.cmb_sfb.blockSignals(False)
 
     def set_after_all(self, key: str):
         """Tashqaridan (masalan, amal bajarilgach "none" ga qaytarish) - signal yubormasdan."""

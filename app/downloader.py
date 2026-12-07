@@ -166,17 +166,6 @@ def _chain(exc):
         exc = exc.__cause__ or exc.__context__ or getattr(exc, "exc_info", [None, None])[1]
 
 
-def stream_info(video_id: str) -> dict:
-    """Mini-pleer uchun: to'g'ridan-to'g'ri audio URL."""
-    import yt_dlp
-    opts = ytdlp_base_opts()
-    opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(watch_url(video_id), download=False)
-    return {"url": info.get("url"), "headers": info.get("http_headers") or {}, "protocol": info.get("protocol") or "",
-            "duration": info.get("duration") or 0, "title": info.get("title")}
-
-
 # ====================================================================== ffmpeg/teglar
 def _ffmpeg() -> str:
     ff = find_tool("ffmpeg")

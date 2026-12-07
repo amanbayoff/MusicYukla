@@ -17,17 +17,16 @@ from . import icons
 from .downloads_page import DownloadsPage
 from .links_page import LinksPage
 from .pages import ArtistPage, HomePage, SearchPage
-from .youtube_page import WatchPage, YouTubePage
 from .player import MiniPlayer
 from .settings_page import SettingsPage
+from .web import BrowserPage
 from .theme import C
 from .titlebar import DragArea, ResizeGrips, WindowButtons, frameless_flags, round_corners
 from .update_bar import UpdateBar
 from .widgets import GradientBackground, Toast, ask, button, label, refresh_icons
 
-HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, WATCH, LINKS = range(8)
+HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, LINKS = range(7)
 WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC = 0x0218, 0x0007, 0x0012
-YT_PAGES = (YOUTUBE, WATCH)
 
 
 class MainWindow(QMainWindow):
@@ -125,18 +124,17 @@ class MainWindow(QMainWindow):
         self.artist = ArtistPage(self)
         self.downloads = DownloadsPage(self)
         self.settings_page = SettingsPage(self)
-        self.youtube = YouTubePage(self)
-        self.watch = WatchPage(self)
+        self.youtube = BrowserPage(self)     # ichki brauzer (youtube.com)
         self.links = LinksPage(self)
         for w in (self.home, self.search_page, self.artist, self.downloads, self.settings_page,
-                  self.youtube, self.watch, self.links):
+                  self.youtube, self.links):
             self.stack.addWidget(w)
-        self.panels = [self.home.panel, self.search_page.panel, self.artist.panel, self.youtube.panel,
-                       self.links.panel]
+        self.panels = [self.home.panel, self.search_page.panel, self.artist.panel, self.links.panel]
 
         content = QVBoxLayout()
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
+        self.topw = topw
         content.addWidget(topw)
         self.update_bar = UpdateBar()
         ub = QHBoxLayout()
@@ -150,6 +148,7 @@ class MainWindow(QMainWindow):
         mid.addWidget(side)
         mid.addLayout(content, 1)
 
+        self.side = side
         self.player = MiniPlayer(self.settings)
         rl = QVBoxLayout(root)
         rl.setContentsMargins(0, 0, 0, 0)
@@ -167,6 +166,8 @@ class MainWindow(QMainWindow):
         self.btn_theme.clicked.connect(self.theme.toggle)
         self.theme.changed.connect(self._theme_changed)
         self.player.playing_changed.connect(self._playing_changed)
+        # YouTube bo'limida video ovozi chiqsa - musiqa to'xtaydi (ikkalasi ustma-ust eshitilmasin)
+        self.youtube.audible.connect(lambda on: on and self.player.pause())
         self.manager.item_changed.connect(self._item_changed)
         self.manager.batch_changed.connect(self._update_dl_badge)
         self.manager.batch_finished.connect(self._batch_finished)
@@ -202,14 +203,32 @@ class MainWindow(QMainWindow):
         return self.history.is_downloaded(tr)
 
     def watching_id(self):
-        return self.watch.current.base if self.watch.current else ""
+        from .web import video_id
+        return video_id(self.youtube.url()) if self.stack.currentIndex() == YOUTUBE else ""
 
     def open_video(self, m, queue=None):
-        self.player.stop()
-        if self.stack.currentIndex() != WATCH:
-            self._push_back()
-        self._set_page(WATCH)
-        self.watch.play(m, queue if queue is not None else [m])
+        """Video endi ichki brauzerda (YouTube'ning o'z sahifasida) ochiladi."""
+        self.player.pause()
+        self._back.clear()
+        self._set_page(YOUTUBE)
+        self.youtube.open(m.url)
+
+    def open_links(self, url: str):
+        """Brauzerdan "Boshqa formatlar va pleylist": havoladan yuklash sahifasida tahlil."""
+        self.links.input.setPlainText(url)
+        self.show_page(LINKS)
+        self.links.analyze()
+
+    def set_immersive(self, on: bool):
+        """Video butun ekranga: yon panel, qidiruv va pleer yashiriladi."""
+        ws = (self.side, self.topw, self.update_bar, self.player)
+        if on:
+            self._imm_vis = [w.isVisible() for w in ws]
+            for w in ws:
+                w.hide()
+        else:
+            for w, vis in zip(ws, getattr(self, "_imm_vis", [True] * len(ws))):
+                w.setVisible(vis)
 
     def playing_id(self):
         return self._playing
@@ -223,7 +242,7 @@ class MainWindow(QMainWindow):
                 return
             self.open_video(tr, queue)
             return
-        self.watch.pause()
+        self.youtube.pause()
         self.player.play_track(tr, queue)
 
     def download(self, tracks, name, zip_, numbering, force):
@@ -273,27 +292,27 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------ ichki
     def _push_back(self):
         cur = self.stack.currentIndex()
-        if cur not in (ARTIST, WATCH):
+        if cur != ARTIST:
             self._back.append((cur, None))
 
     def show_page(self, idx):
-        if idx not in (ARTIST, WATCH):
+        if idx != ARTIST:
             self._back.clear()
         self._set_page(idx)
 
     def _set_page(self, idx):
         prev = self.stack.currentIndex()
-        if prev == WATCH and idx != WATCH:
-            self.watch.pause()
+        if prev == YOUTUBE and idx != YOUTUBE:
+            self.youtube.pause()   # boshqa bo'limga o'tilsa video fonda o'ynab qolmasin
         self.stack.setCurrentIndex(idx)
-        if idx in (ARTIST, WATCH):
-            nav_idx = self._back[-1][0] if self._back else (SEARCH if idx == ARTIST else YOUTUBE)
+        if idx == ARTIST:
+            nav_idx = self._back[-1][0] if self._back else SEARCH
         else:
             nav_idx = idx
         b = self.nav_btns.get(nav_idx)
         if b:
             b.setChecked(True)
-        yt = idx in YT_PAGES or nav_idx == YOUTUBE
+        yt = idx == YOUTUBE
         self.search.setPlaceholderText(t("yt_search_ph") if yt else t("search_ph"))
         if idx == YOUTUBE:
             self.youtube.ensure_loaded()
@@ -303,13 +322,7 @@ class MainWindow(QMainWindow):
         if not q:
             return
         cur = self.stack.currentIndex()
-        if cur in YT_PAGES or (cur == LINKS and media.find_urls(q)):
-            if media.find_urls(q):
-                self.links.input.setPlainText(q)
-                self.show_page(LINKS)
-                self.links.analyze()
-                return
-            self.show_page(YOUTUBE)
+        if cur == YOUTUBE:      # YouTube bo'limida: qidiruv/havola ichki brauzerda ochiladi
             self.youtube.search(q)
             return
         if media.find_urls(q):  # havola qo'yildi -> havoladan yuklash
@@ -334,7 +347,7 @@ class MainWindow(QMainWindow):
     def _playing_changed(self, vid):
         self._playing = vid
         if vid:
-            self.watch.pause()
+            self.youtube.pause()
         for p in self.panels:
             p.view.viewport().update()
 
@@ -557,5 +570,5 @@ class MainWindow(QMainWindow):
                 return
         # yuklashlar bekor qilinmaydi: dastur chiqayotganda (aboutToQuit) navbat saqlanib to'xtatiladi
         self.player.stop()
-        self.watch.stop()
+        self.youtube.shutdown()
         super().closeEvent(e)

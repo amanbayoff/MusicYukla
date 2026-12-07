@@ -166,6 +166,10 @@ def draw(p: QPainter, name: str, color: QColor):
         for pts in (((4, 9), (4, 4), (9, 4)), ((15, 4), (20, 4), (20, 9)),
                     ((20, 15), (20, 20), (15, 20)), ((9, 20), (4, 20), (4, 15))):
             p.drawPolyline([QPointF(*pt) for pt in pts])
+    elif name == "reload":
+        _stroke(p, color, 2.2)
+        p.drawArc(QRectF(5, 5, 14, 14), 60 * 16, 290 * 16)
+        p.drawPolyline([QPointF(15.5, 3.5), QPointF(16.5, 6.8), QPointF(13, 7.8)])
     elif name == "copy":
         _stroke(p, color, 2.0)
         p.drawRoundedRect(QRectF(8, 8, 12, 12), 2, 2)

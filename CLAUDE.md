@@ -2,9 +2,10 @@
 
 ## Loyiha nima qiladi
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
-YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. yt-dlp, ytmusicapi, ffmpeg, mutagen.
+YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. "YouTube" bo'limi va musiqa
+pleeri - ichki brauzer (Qt WebEngine, `ui\web.py`). yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.4.5).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.5.0).
 
 ## Papkalar va asosiy fayllar
 - `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
@@ -17,7 +18,8 @@ Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1
   `ui\app_update.py` holati, `tools\make_update.py` relizda update.json va patch'larni yasaydi.
 - `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
   `autostart.py` (HKCU Run), `i18n.py` (barcha matnlar uz/ru), `models.py`, `textutil.py`, `paths.py`.
-- `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `youtube_page.py`, `notifier.py`...
+- `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `web.py` (ichki brauzer: `BrowserPage`,
+  musiqa pleeri dvigateli `WebAudio`), `player.py`, `notifier.py`...
 - `tests\` — pytest + `smoke_ui.py`; `tests\real\` — haqiqiy jarayon sinovlari.
 - `tools\fetch_ffmpeg.ps1` — shared ffmpeg yuklash. `YuklaPro.spec` — PyInstaller. `installer.iss` — Inno Setup.
 - `PROGRESS.md` — ish jurnali va holat. `CHANGELOG.md` — versiyalar tarixi (GitHub Release tavsifi shundan,
@@ -57,7 +59,9 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\YuklaPro\ytdlp\`).
 - Haqiqiy uyqu rejimi, Wi-Fi uzilishi, YouTube 429 faqat simulyatsiya bilan sinalgan; bildirishnoma ekranda qo'lda tekshirilmagan.
 - Tinch yozuvlarda tenglash sekin (+~13 s, dinamik loudnorm); odatiy qo'shiqda +0.7-0.9 s.
-- Portable .exe har ochilishda ~400 MB ni %TEMP% ga ochadi (~2.5 s); installer versiyasi ~0.5 s.
+- Portable .exe har ochilishda butun dasturni %TEMP% ga ochadi (1.5.0 dan ichki brauzer bilan kattaroq); installer tezroq.
+- Ichki brauzer: haqiqiy youtube.com va musiqa pleeri (yashirin sahifa) faqat Windows'da qo'lda tekshiriladi; testlar
+  lokal soxta sahifada (`tests\test_web.py`, smoke). Linux/root'da `QTWEBENGINE_DISABLE_SANDBOX=1` kerak (testlar o'zi qo'yadi).
 - GitHub yuklashlari ba'zan osilib qoladi: build.bat'da vaqt cheklovi va qayta urinish bor.
 - Kukilar: Brave/Chrome/Edge/Opera kukilarini yt-dlp Windows'da o'qiy olmaydi (App-Bound Encryption, "Failed to decrypt
   with DPAPI"). Ishonchli yo'l - `app\cookies.py`: cookies.txt fayli (yoki Firefox). Sozlamalarda "Tekshirish" bor.

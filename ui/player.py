@@ -1,30 +1,19 @@
-"""Pastdagi mini-pleer: qo'shiqni yuklamasdan oqimda tinglash."""
+"""Pastdagi mini-pleer: qo'shiqni yuklamasdan tinglash (ichida ko'rinmaydigan YouTube sahifasi, ui/web.py)."""
 from __future__ import annotations
 
-import os
-
-from PySide6.QtCore import QRectF, QSize, Qt, QUrl, Signal
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QPainter
-from shiboken6 import isValid
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
 from app.errors import friendly
 from app.i18n import t
 from app.models import Track
-from app import stream_proxy
-from app.paths import append_log, cache_dir
+from app.paths import append_log
 
 from . import icons
-from .async_util import run_async
 from .images import ImageLoader
 from .theme import C
-from .widgets import ask_cache, button, draw_image, label
-
-try:
-    from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
-    HAVE_MM = True
-except Exception:  # pragma: no cover
-    HAVE_MM = False
+from .widgets import button, draw_image, label
 
 
 def _fmt(ms: int) -> str:
@@ -54,6 +43,7 @@ class Cover(QWidget):
 
 class MiniPlayer(QFrame):
     playing_changed = Signal(str)  # video_id yoki ""
+    engine_factory = None          # testlar uchun: soxta dvigatel (WebAudio o'rniga)
     artist_requested = Signal(str, str)
 
     def __init__(self, settings, parent=None):
@@ -63,8 +53,6 @@ class MiniPlayer(QFrame):
         self.queue: list[Track] = []
         self.current: Track | None = None
         self._req = 0
-        self._fallback_tried = False
-        self._fallback_busy = False  # zaxira (kesh) yuklanmoqda: shu payt xato ko'rsatilmaydi
         self._seeking = False
 
         self.cover = Cover()
@@ -114,17 +102,10 @@ class MiniPlayer(QFrame):
         lay.addWidget(self.vol_icon)
         lay.addWidget(self.vol)
 
-        self.player = None
-        if HAVE_MM:
-            self.audio = QAudioOutput(self)
-            self.audio.setVolume(self.vol.value() / 100)
-            self.player = QMediaPlayer(self)
-            self.player.setAudioOutput(self.audio)
-            self.player.positionChanged.connect(self._on_pos)
-            self.player.durationChanged.connect(self._on_dur)
-            self.player.playbackStateChanged.connect(self._on_state)
-            self.player.mediaStatusChanged.connect(self._on_status)
-            self.player.errorOccurred.connect(self._on_error)
+        # "dvigatel": ko'rinmaydigan YouTube sahifasi (web.WebAudio), birinchi ijroda yaratiladi
+        self.engine = None
+        self._playing = False
+        self._dur = 0
         self.btn_play.clicked.connect(self.toggle)
         self.btn_next.clicked.connect(self.next)
         self.btn_prev.clicked.connect(self.prev)
@@ -133,91 +114,62 @@ class MiniPlayer(QFrame):
         self.vol.valueChanged.connect(self._on_vol)
         self._update_buttons()
 
+    def _engine(self):
+        if self.engine is None:
+            if self.engine_factory is not None:
+                self.engine = self.engine_factory(self)
+            else:
+                from .web import WebAudio, available
+                ok, err = available()
+                if not ok:
+                    raise RuntimeError(err)
+                self.engine = WebAudio(self)
+            self.engine.set_volume(self.vol.value() / 100)
+            self.engine.state.connect(self._on_state)
+            self.engine.ended.connect(self._on_ended)
+            self.engine.failed.connect(self._on_failed)
+        return self.engine
+
     # ---------------------------------------------------------------- API
     def play_track(self, tr: Track, queue: list[Track] | None = None):
         if queue is not None:
             self.queue = list(queue)
-        self._close_ask()
         self.current = tr
-        self._fallback_tried = False
-        self._fallback_busy = False
         self._req += 1
-        req = self._req
+        self._playing = False
+        self._dur = 0
         self.title.setText(tr.title)
         self.sub.setText(t("player_loading"))
         self.cover.set_url(tr.thumb)
-        if self.player:
-            self.player.stop()
+        self.pos.setRange(0, 0)
+        self.time.setText("0:00 / 0:00")
         self.playing_changed.emit(tr.video_id)
+        try:
+            self._engine().load(tr.video_id)
+        except Exception as e:  # WebEngine yo'q/ishga tushmadi
+            self.sub.setText(t("player_err", e=friendly(e)))
         self._update_buttons()
-        if not self.player:
-            self.sub.setText(t("player_err", e="QtMultimedia"))
-            return
-        from app.downloader import stream_info
-        run_async(stream_info, tr.video_id,
-                  on_done=lambda info, r=req: self._got_stream(r, info),
-                  on_error=lambda e, r=req: self._stream_failed(r, e))
-
-    def _got_stream(self, req, info):
-        if not isValid(self) or req != self._req or not info.get("url"):
-            return
-        self.sub.setText(self.current.artist_text if self.current else "")
-        self.player.setSource(QUrl(stream_proxy.wrap(info)))
-        self.player.play()
-
-    def _close_ask(self):
-        box = getattr(self, "ask_box", None)
-        if box is not None and isValid(box) and box.isVisible():
-            box.reject()
-        self.ask_box = None
-
-    def _stream_failed(self, req, err):
-        # oyna qayta qurilgan (til/mavzu) - eski pleer o'chirilgan, kechikkan javob e'tiborsiz
-        if not isValid(self) or req != self._req:
-            return
-        self._fallback_busy = False
-        self.sub.setText(t("player_err", e=friendly(err)))
-
-    def _fallback_local(self):
-        """Oxirgi chora: audio vaqtinchalik keshga yuklanib, o'sha joydan ijro etiladi."""
-        if not self.current:
-            return False
-        self._fallback_tried = True
-        self._fallback_busy = True
-        self._req += 1
-        req = self._req
-        vid = self.current.video_id
-        self.sub.setText(t("cache_loading"))
-        folder = os.path.join(cache_dir(), "preview")
-        os.makedirs(folder, exist_ok=True)
-        for f in os.listdir(folder):  # eski fayllar
-            try:
-                os.remove(os.path.join(folder, f))
-            except OSError:
-                pass
-
-        def job():
-            from app.downloader import fetch_audio
-            return fetch_audio(vid, folder)[0]
-
-        def done(path, r=req):
-            if not isValid(self) or r != self._req:
-                return
-            self._fallback_busy = False
-            self.sub.setText(self.current.artist_text if self.current else "")
-            self.player.setSource(QUrl.fromLocalFile(path))
-            self.player.play()
-
-        run_async(job, on_done=done, on_error=lambda e, r=req: self._stream_failed(r, e))
-        return True
 
     def toggle(self):
-        if not self.player or not self.current:
+        if not self.current or self.engine is None:
             return
-        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
-            self.player.pause()
+        if self._playing:
+            self.engine.pause()
+            self._playing = False
         else:
-            self.player.play()
+            if not self.engine.vid:              # to'xtatilgan (sahifa bo'shatilgan) - qaytadan
+                self.play_track(self.current)
+                return
+            self.engine.play()
+            self._playing = True
+        self._update_buttons()
+
+    def pause(self):
+        """Tashqaridan (YouTube bo'limida video ovozi chiqsa)."""
+        if self.engine is not None and self._playing:
+            self.engine.pause()
+            self._playing = False
+            self._update_buttons()
 
     def _neighbour(self, step):
         if not self.current or not self.queue:
@@ -236,83 +188,66 @@ class MiniPlayer(QFrame):
             self.play_track(nx)
 
     def prev(self):
-        if self.player and self.player.position() > 4000:
-            self.player.setPosition(0)
+        if self.engine is not None and self.pos.value() > 4:
+            self.engine.seek(0)
             return
         pv = self._neighbour(-1)
         if pv:
             self.play_track(pv)
 
     def stop(self):
-        self._close_ask()
-        if self.player:
-            self.player.stop()
+        if self.engine is not None:
+            self.engine.stop()
+        self._playing = False
+        self._update_buttons()
 
     # ---------------------------------------------------------------- hodisalar
-    def _on_pos(self, ms):
+    def _on_state(self, st: dict):
+        if not self.current:
+            return
+        playing = not st.get("paused", True)
+        if playing != self._playing:
+            self._playing = playing
+            self._update_buttons()
+        if st.get("ad"):
+            self.sub.setText(t("player_ad"))
+            return
+        self.sub.setText(self.current.artist_text)
+        d = int(st.get("d") or 0)
+        if d != self._dur and d > 0:
+            self._dur = d
+            self.pos.setRange(0, d)
+        pos = int(st.get("t") or 0)
         if not self._seeking:
-            self.pos.setValue(ms)
-        self.time.setText(f"{_fmt(ms)} / {_fmt(self.player.duration())}")
+            self.pos.setValue(pos)
+        self.time.setText(f"{_fmt(pos * 1000)} / {_fmt(self._dur * 1000)}")
 
-    def _on_dur(self, ms):
-        self.pos.setRange(0, max(0, ms))
+    def _on_ended(self):
+        self._playing = False
+        if self._neighbour(1) is not None:
+            self.next()
+        else:
+            self.stop()
+            self.pos.setValue(0)
+
+    def _on_failed(self, why: str):
+        append_log(f"music player failed: {why} | {self.current.video_id if self.current else ''}")
+        self._playing = False
+        self.sub.setText(t("player_err", e=why))
+        self._update_buttons()
 
     def _seek(self):
         self._seeking = False
-        if self.player:
-            self.player.setPosition(self.pos.value())
+        if self.engine is not None:
+            self.engine.seek(self.pos.value())
 
     def _on_vol(self, v):
-        if self.player:
-            self.audio.setVolume(v / 100)
+        if self.engine is not None:
+            self.engine.set_volume(v / 100)
         self.settings.set("volume", int(v))
 
-    def _on_state(self, *_):
-        self._update_buttons()
-
-    def _on_status(self, st):
-        if st == QMediaPlayer.MediaStatus.EndOfMedia:
-            self.next()
-        elif st == QMediaPlayer.MediaStatus.InvalidMedia:
-            self._media_failed("media")
-
-    def _on_error(self, err, msg=""):
-        if err != QMediaPlayer.Error.NoError:
-            self._media_failed(msg or str(err))
-
-    def _media_failed(self, why: str):
-        """To'g'ridan-to'g'ri oqim ochilmadi. QMediaPlayer bitta xato uchun ham mediaStatusChanged(InvalidMedia),
-        ham errorOccurred yuboradi: birinchisi zaxirani boshlaydi, ikkinchisi esa zaxira yuklanayotganda
-        "Не удалось воспроизвести" deb yozib qo'yardi. Endi zaxira ishlayotgan paytda xato ko'rsatilmaydi."""
-        if self._fallback_busy:
-            return
-        if self._fallback_tried or not self.current:
-            self.sub.setText(t("player_err", e=why))
-            return
-        self._fallback_tried = True
-        append_log(f"audio stream failed: {why} | proxy: {'; '.join(stream_proxy.recent_errors())} | "
-                   f"{self.current.video_id}")
-        mode = self.settings.get("stream_fallback")
-        if mode == "always" and self._fallback_local():
-            return
-        self.sub.setText(t("player_err", e=why))
-        if mode != "ask":
-            return
-        self._fallback_busy = True
-        req = self._req
-
-        def yes():
-            if isValid(self) and req == self._req:
-                self._fallback_local()
-
-        def no():
-            if isValid(self) and req == self._req:
-                self._fallback_busy = False
-
-        self.ask_box = ask_cache(self.window(), self.settings, self.current.title, why, yes, no)
-
     def _update_buttons(self):
-        playing = bool(self.player) and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        playing = self._playing
         self.btn_play.setProperty("icon_name", "pause" if playing else "play")
         self.btn_play.setIcon(icons.icon("pause" if playing else "play", C["text"], 26))
         self.btn_next.setEnabled(self._neighbour(1) is not None)

@@ -12,9 +12,9 @@ from app.errors import friendly, needs_login
 from app.i18n import t
 
 from .async_util import run_async
+from .format_picker import FormatPicker
 from .pages import ScrollPage
-from .track_list import TrackPanel
-from .youtube_page import MediaActionBar
+from .track_list import ActionBar, TrackPanel
 from .widgets import button, label
 
 
@@ -75,6 +75,16 @@ class FlowLayout(QLayout):
             x = nx
             line_h = max(line_h, hint.height())
         return y + line_h - rect.y()
+
+
+class MediaActionBar(ActionBar):
+    """ActionBar + format tanlash (video sifati / audio formati)."""
+
+    def __init__(self, settings, parent=None):
+        super().__init__(settings, parent)
+        self.picker = FormatPicker(settings, compact=True)
+        self.opts.layout().insertWidget(0, self.picker)
+        self.cb_force.hide()
 
 
 class LinksPage(ScrollPage):

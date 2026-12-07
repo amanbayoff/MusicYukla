@@ -9,9 +9,9 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 
-from .paths import APP_NAME, APP_VERSION, cache_dir, partial_dir
+from .paths import APP_NAME, APP_VERSION, cache_dir, partial_dir, web_cache_dir
 
-KEYS = ("cache", "partial", "update", "temp")
+KEYS = ("cache", "web", "partial", "update", "temp")
 # kesh ichida qoldiriladiganlar: mavzu strelkalari (ishlab turgan QSS ularga ishora qiladi), kukilar nusxalari
 _CACHE_KEEP = ("cookies",)
 _CACHE_KEEP_PREFIX = ("qss_",)
@@ -85,6 +85,9 @@ def scan(keep_uids: set[str] | None = None, busy: bool = False) -> list[Spot]:
             continue
         ents.append(os.path.join(c, n))
     spots.append(Spot("cache", c, ents))
+
+    w = web_cache_dir()                  # ichki brauzer keshi (kukilar - boshqa papkada, o'chmaydi)
+    spots.append(Spot("web", w, [os.path.join(w, n) for n in _list(w)]))
 
     pdir = partial_dir()
     spots.append(Spot("partial", pdir, [os.path.join(pdir, n) for n in _list(pdir) if n not in keep_uids]))

@@ -236,3 +236,16 @@ Haqiqiy YouTube oqimi (googlevideo, Windows) bulutda sinalmagan: tarmoq yopiq.
 smoke 157/157, pytest 138/6 skip. Smoke ishlab chiqishda ~40 dan 3 marta "Ko'rish" (file:// klip) joyida osildi; stream_proxy
 importi modul boshiga ko'chirilgach 48 ishga tushirishda osilish takrorlanmadi (sababi aniq isbotlanmagan).
 
+### 24 [x]
+1.5.0. QtMultimedia pleer YouTube'ni Windows'da ochmadi ("Не удалось воспроизвести медиа", 1.4.5 oqim serveri bilan
+ham) -> ichki brauzer (Qt WebEngine). `ui\web.py`: umumiy profil (kukilar `%LOCALAPPDATA%\YuklaPro\web`, kesh
+`web-cache` 300 MB, UA'dan "QtWebEngine/" olib tashlangan), `BrowserPage` (YouTube bo'limi: panel, manzil satri,
+"Yuklab olish" -> media.analyze -> navbat; butun ekran -> `MainWindow.set_immersive`), `WebAudio` (mini-pleer
+dvigateli: yashirin QWebEnginePage, 0.5 s da JS holat - JSON satr, chunki PySide6 runJavaScript obyektni
+o'tkazmaydi; reklama/skip, "davom ettirasizmi?" oynasi, tiny sifat, avtoijro boshqa videoga o'tsa - tugagan).
+Olib tashlandi: youtube_page.py (grid, WatchPage, VideoPlayer), video_grid.py, stream_proxy.py, yt_search,
+stream_video, fetch_preview, stream_info, stream_fallback sozlamasi. Spec: WebEngine (+Quick/Qml/WebChannel/
+Positioning DLL, qtwebengine_locales) kiradi, QtMultimedia chiqarildi. selftest: `_selftest_web` (lokal VP9/Opus
+video brauzerda ijro). windows-tests.yml: build+selftest+test_web (relizsiz). pytest/smoke: lokal soxta sahifa.
+Haqiqiy youtube.com (Google kirishi, reklama, musiqa yashirin sahifada) bulutda sinalmagan.
+

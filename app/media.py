@@ -16,7 +16,7 @@ from .i18n import language, t
 from .models import Track
 from .paths import cache_dir
 from .rate import report_bytes
-from .textutil import _norm_simple, clean_title, make_filename, sanitize_filename
+from .textutil import clean_title, make_filename, sanitize_filename
 
 # testlar uchun qo'shimcha yt-dlp sozlamalari (masalan enable_file_urls)
 EXTRA_OPTS: dict = {}
@@ -188,74 +188,7 @@ def media_from_info(info: dict, playlist: str = "") -> Media | None:
     return m
 
 
-def yt_search(query: str, n: int = 40) -> list[Media]:
-    """YouTube qidiruvi (tezkor, "flat")."""
-    import yt_dlp
-    opts = _ydl_opts(extract_flat="in_playlist", skip_download=True,
-                     extractor_args={"youtubetab": {"approximate_date": [""]}})
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(f"ytsearch{n}:{query}", download=False)
-    out = []
-    for e in info.get("entries") or []:
-        if not e or e.get("live_status") in ("is_live", "is_upcoming"):
-            continue
-        m = media_from_info(e)
-        if m:
-            m.kind = "video"
-            out.append(m)
-    return out
-
-
-# ---------------------------------------------------------------- dublikat (YouTube)
 _CH_JUNK = re.compile(r"\s*(-\s*topic|official|vevo|music|channel|tv|uz|rasmiy|kanali|records)\s*$", re.I)
-
-
-def video_key(m: Media) -> str:
-    """Bir xil qo'shiq/video turli kanallarda: 'Bojalar - Yor (klip)' va Bojalar kanalidagi 'Yor' -> bitta kalit."""
-    title = m.title
-    artist = ""
-    mm = re.match(r"^(.*?)\s+[-–—|]\s+(.+)$", title)
-    if mm:
-        artist, title = mm.group(1), mm.group(2)
-    else:
-        artist = m.uploader
-        prev = None
-        while prev != artist:
-            prev = artist
-            artist = _CH_JUNK.sub("", artist)
-    clean, label, vtext = clean_title(title, [artist])
-    key = _norm_simple(artist).split(" ft ")[0].split(" feat ")[0] + "|" + _norm_simple(clean)
-    if label:
-        key += "|" + label.lower() + ":" + _norm_simple(vtext)
-    return key
-
-
-def _video_rank(m: Media) -> tuple:
-    """view_count 0 yoki yo'q = noma'lum. Ko'rish soni ma'lum nusxa noma'lumidan ustun;
-    ikkalasi ma'lum bo'lsa ko'prog'i, teng yoki ikkalasi noma'lum bo'lsa uzunrog'i."""
-    views = m.view_count if isinstance(m.view_count, int) and m.view_count > 0 else 0
-    return (1 if views else 0, views, m.duration_s or 0)
-
-
-def dedupe_videos(items: list[Media]) -> tuple[list[Media], int]:
-    """Eng yaxshi variant qoladi (_video_rank). Tartib saqlanadi."""
-    best: dict[str, Media] = {}
-    order: list[str] = []
-    seen = set()
-    for m in items:
-        if m.base in seen:
-            continue
-        seen.add(m.base)
-        k = video_key(m)
-        if not k.strip("|"):
-            k = m.base
-        if k not in best:
-            best[k] = m
-            order.append(k)
-        elif _video_rank(m) > _video_rank(best[k]):
-            best[k] = m
-    out = [best[k] for k in order]
-    return out, len(seen) - len(out)
 
 
 # ---------------------------------------------------------------- havola tahlili
@@ -336,24 +269,6 @@ def analyze(url: str) -> dict:
     if m.kind == "image" and not m.image_url:
         m.image_url = _best_thumb(info)
     return {"title": m.title, "items": [m], "playlist": False}
-
-
-# ---------------------------------------------------------------- ko'rish (oqim)
-def stream_video(url: str, max_h: int = 720) -> dict:
-    """Video pleer uchun bitta (audio+video birga) oqim URL va to'liq ma'lumot."""
-    import yt_dlp
-    fmt = (f"b[protocol^=m3u8][height<={max_h}]/b[acodec!=none][vcodec!=none][height<={max_h}]"
-           f"/b[acodec!=none][vcodec!=none]/b")
-    with yt_dlp.YoutubeDL(_ydl_opts(format=fmt)) as ydl:
-        info = ydl.extract_info(url, download=False)
-    return {
-        "url": info.get("url"), "headers": info.get("http_headers") or {}, "protocol": info.get("protocol") or "",
-        "title": info.get("title") or "", "uploader": info.get("channel") or info.get("uploader") or "",
-        "view_count": info.get("view_count") or 0, "like_count": info.get("like_count") or 0,
-        "timestamp": info.get("timestamp") or 0, "upload_date": info.get("upload_date") or "",
-        "description": info.get("description") or "", "duration": info.get("duration") or 0,
-        "height": info.get("height") or 0, "channel_follower_count": info.get("channel_follower_count") or 0,
-    }
 
 
 # ====================================================================== yuklash
@@ -541,23 +456,3 @@ def batch_name_for(items: list[Media], fallback: str) -> str:
     if len(pls) == 1:
         return sanitize_filename(pls.pop(), 80) or fallback
     return fallback
-
-
-def fetch_preview(url: str, workdir: str) -> str:
-    """Oqim ochilmasa: 480p gacha videoni vaqtinchalik keshga yuklab, o'sha fayldan ko'rsatiladi."""
-    import yt_dlp
-    os.makedirs(workdir, exist_ok=True)
-    for f in os.listdir(workdir):
-        try:
-            os.remove(os.path.join(workdir, f))
-        except OSError:
-            pass
-    opts = _ydl_opts(format="b[height<=480][acodec!=none][vcodec!=none]/bv*[height<=480]+ba/b",
-                     merge_output_format="mp4", outtmpl=os.path.join(workdir, "preview.%(ext)s"),
-                     noplaylist=True, overwrites=True)
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.extract_info(url, download=True)
-    out = _pick_output(workdir)
-    if not out:
-        raise RuntimeError("preview not found")
-    return out

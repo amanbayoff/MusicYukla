@@ -7,7 +7,7 @@ import sys
 
 APP_NAME = "YuklaPro"
 LEGACY_NAME = "MusicYukla"  # 1.3.x gacha: sozlamalar shu papkalarda edi (migrate_legacy ko'chiradi)
-APP_VERSION = "1.4.5"
+APP_VERSION = "1.5.0"
 
 
 def is_frozen() -> bool:
@@ -52,6 +52,18 @@ def append_log(text: str) -> None:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text.rstrip() + "\n")
     except OSError:
         pass
+
+
+def web_dir() -> str:
+    """Ichki brauzer: kukilar va sayt ma'lumotlari (YouTube'ga kirish saqlanadi)."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, APP_NAME, "web")
+
+
+def web_cache_dir() -> str:
+    """Ichki brauzer HTTP keshi (Tozalash bo'limida o'chiriladi)."""
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, APP_NAME, "web-cache")
 
 
 def _exe(name: str) -> str:

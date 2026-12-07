@@ -56,6 +56,7 @@ def main() -> int:
     from ui.theme import ThemeManager, app_font
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)  # ichki brauzer (WebEngine) uchun
     app = QApplication(sys.argv)
     app.setApplicationName("YuklaPro")
     app.setStyle("Fusion")
@@ -251,7 +252,7 @@ def selftest(ytdlp_source: str) -> int:
         import yt_dlp
         import ytmusicapi
         from ytmusicapi import YTMusic
-        from PySide6 import QtMultimedia  # noqa: F401
+        from PySide6 import QtWebEngineCore, QtWebEngineWidgets  # noqa: F401
         from app.paths import find_tool, subprocess_flags
         YTMusic(language="ru")  # tarjima fayllari .exe ichida bormi
         lines.append(f"yt-dlp {yt_dlp.version.__version__} ({ytdlp_source})")
@@ -272,12 +273,9 @@ def selftest(ytdlp_source: str) -> int:
                             "-c:a", "libmp3lame", "-b:a", "320k", out], check=True,
                            creationflags=subprocess_flags())
             lines.append(f"mp3 test: {os.path.getsize(out)} bayt")
-            vid_ok, vid_msg = _selftest_video(ff, os.path.dirname(out))
-            lines.append(vid_msg)
-            ok = ok and vid_ok
-            st_ok, st_msg = _selftest_stream(ff, os.path.dirname(out))
-            lines.append(st_msg)
-            ok = ok and st_ok
+            web_ok, web_msg = _selftest_web(ff, os.path.dirname(out))
+            lines.append(web_msg)
+            ok = ok and web_ok
     except Exception:
         ok = False
         lines.append(traceback.format_exc())
@@ -293,106 +291,46 @@ def selftest(ytdlp_source: str) -> int:
     return 0 if ok else 1
 
 
-def _play_frames(url: str, seconds: float = 15) -> tuple[int, str]:
-    import time
-    from PySide6.QtCore import QUrl
-    from PySide6.QtGui import QGuiApplication
-    from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
-    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
-    sink, player = QVideoSink(), QMediaPlayer()
-    frames = []
-    sink.videoFrameChanged.connect(lambda f: frames.append(1))
-    player.setVideoSink(sink)
-    player.setSource(QUrl(url))
-    player.play()
-    end = time.time() + seconds
-    while time.time() < end and len(frames) < 10 and not player.error().value:
-        app.processEvents()
-        time.sleep(0.01)
-    player.stop()
-    return len(frames), player.errorString()
-
-
-def _selftest_stream(ff: str, workdir: str) -> tuple[bool, str]:
-    """Ichki oqim serveri: pleer HLS (kengaytmasiz segmentlar, YouTube kabi) va mp4 ni keshga yuklamasdan,
-    sarlavha talab qiladigan lokal "sayt" orqali ocha oladimi."""
-    import functools
-    import http.server
-    import subprocess
-    import threading
-    from app import stream_proxy
-    from app.paths import subprocess_flags
-
-    hls = os.path.join(workdir, "hls")
-    os.makedirs(hls, exist_ok=True)
-    src = ["-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=4", "-f", "lavfi", "-i", "sine=duration=4",
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest"]
-    subprocess.run([ff, "-loglevel", "error", "-y", *src, "-f", "hls", "-hls_time", "1", "-hls_list_size", "0",
-                    "-hls_segment_filename", os.path.join(hls, "s%d"), os.path.join(hls, "p.m3u8")],
-                   check=True, creationflags=subprocess_flags())
-    subprocess.run([ff, "-loglevel", "error", "-y", *src, "-movflags", "+faststart", os.path.join(workdir, "s.mp4")],
-                   check=True, creationflags=subprocess_flags())
-
-    class H(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-        def do_GET(self):
-            if self.headers.get("User-Agent") != "YP-selftest":   # pleer o'zi bu sarlavhani yubormaydi
-                self.send_error(403)
-                return
-            super().do_GET()
-
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=workdir))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{srv.server_address[1]}"
-    try:
-        res = []
-        for name, path in (("hls", "/hls/p.m3u8"), ("mp4", "/s.mp4")):
-            n, err = _play_frames(stream_proxy.get().register(base + path, {"User-Agent": "YP-selftest"}))
-            res.append((name, n, err))
-    finally:
-        srv.shutdown()
-    ok = all(n >= 10 for _, n, _ in res)
-    return ok, "oqim test: " + ", ".join(f"{name} {n} kadr" + (f" ({err})" if err else "") for name, n, err in res)
-
-
-def _selftest_video(ff: str, workdir: str) -> tuple[bool, str]:
-    """QtMultimedia (ichki FFmpeg) H.264 videoni dekodlay oladimi va GPU (d3d11va/dxva2) ishlatiladimi."""
+def _selftest_web(ff: str, workdir: str) -> tuple[bool, str]:
+    """Ichki brauzer (Qt WebEngine): QtWebEngineProcess ishga tushadimi, sahifa ochiladimi, video (VP9/Opus -
+    YouTube formati) ijro etiladimi. Internetsiz: lokal fayl."""
     import subprocess
     import time
     from app.paths import subprocess_flags
-    from PySide6.QtCore import QLoggingCategory, QUrl, qInstallMessageHandler
-    from PySide6.QtGui import QGuiApplication
-    from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
+    from PySide6.QtCore import QCoreApplication, Qt, QUrl
+    from PySide6.QtWidgets import QApplication
 
-    clip = os.path.join(workdir, "v.mp4")
-    subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=30:duration=2",
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", clip], check=True, creationflags=subprocess_flags())
-    hw = []
-
-    def handler(_mode, _ctx, msg):
-        if "Selected format" in msg or "Using above hw context" in msg:
-            hw.append(msg.strip())
-
-    QLoggingCategory.setFilterRules("qt.multimedia.ffmpeg.hwaccel.debug=true")
-    qInstallMessageHandler(handler)
-    app = QGuiApplication.instance() or QGuiApplication(sys.argv[:1])
-    sink, player = QVideoSink(), QMediaPlayer()
-    frames = []
-    sink.videoFrameChanged.connect(lambda f: frames.append(1))
-    player.setVideoSink(sink)
-    player.setSource(QUrl.fromLocalFile(clip))
-    player.play()
-    end = time.time() + 10
-    while time.time() < end and len(frames) < 10 and not player.error().value:
+    clip = os.path.join(workdir, "w.webm")
+    subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=6",
+                    "-f", "lavfi", "-i", "sine=duration=6", "-c:v", "libvpx-vp9", "-b:v", "300k", "-deadline",
+                    "realtime", "-c:a", "libopus", "-shortest", clip], check=True, creationflags=subprocess_flags())
+    html = os.path.join(workdir, "w.html")
+    with open(html, "w", encoding="utf-8") as f:
+        f.write('<html><body><video id="v" src="w.webm" autoplay muted></video></body></html>')
+    if QCoreApplication.instance() is None:
+        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+    app = QCoreApplication.instance() or QApplication(sys.argv[:1])
+    from ui import web
+    from PySide6.QtWebEngineCore import QWebEnginePage
+    page = QWebEnginePage(web.profile())
+    web._settings(page)
+    loaded, res = [], []
+    page.loadFinished.connect(loaded.append)
+    page.setUrl(QUrl.fromLocalFile(html))
+    end, nxt = time.time() + 30, 0.0
+    while time.time() < end and not (res and isinstance(res[-1], (int, float)) and res[-1] > 1.0):
         app.processEvents()
-        time.sleep(0.01)
-    player.stop()
-    qInstallMessageHandler(None)
-    gpu = next((m.split("format", 1)[1].strip() for m in hw if "Selected format" in m), "yo'q (CPU)")
-    err = player.errorString()
-    return len(frames) >= 10, f"video test: {len(frames)} kadr, GPU dekodlash: {gpu}" + (f", xato: {err}" if err else "")
+        time.sleep(0.02)
+        if loaded and time.time() >= nxt:
+            nxt = time.time() + 0.5
+            page.runJavaScript("(function(){var v=document.getElementById('v');return v?v.currentTime:-1})()",
+                               0, res.append)
+    t = res[-1] if res else None
+    ok = bool(loaded and loaded[0]) and isinstance(t, (int, float)) and t > 1.0
+    page.setUrl(QUrl("about:blank"))
+    page.deleteLater()
+    app.processEvents()
+    return ok, f"brauzer test: sahifa {'ochildi' if loaded and loaded[0] else 'OCHILMADI'}, video vaqti {t}"
 
 
 if __name__ == "__main__":
