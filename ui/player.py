@@ -62,6 +62,7 @@ class MiniPlayer(QFrame):
         self.current: Track | None = None
         self._req = 0
         self._fallback_tried = False
+        self._fallback_busy = False  # zaxira (kesh) yuklanmoqda: shu payt xato ko'rsatilmaydi
         self._seeking = False
 
         self.cover = Cover()
@@ -136,6 +137,7 @@ class MiniPlayer(QFrame):
             self.queue = list(queue)
         self.current = tr
         self._fallback_tried = False
+        self._fallback_busy = False
         self._req += 1
         req = self._req
         self.title.setText(tr.title)
@@ -163,6 +165,7 @@ class MiniPlayer(QFrame):
     def _stream_failed(self, req, err):
         if req != self._req:
             return
+        self._fallback_busy = False
         self.sub.setText(t("player_err", e=friendly(err)))
 
     def _fallback_local(self):
@@ -170,6 +173,7 @@ class MiniPlayer(QFrame):
         if not self.current or self._fallback_tried:
             return False
         self._fallback_tried = True
+        self._fallback_busy = True
         self._req += 1
         req = self._req
         vid = self.current.video_id
@@ -189,6 +193,7 @@ class MiniPlayer(QFrame):
         def done(path, r=req):
             if r != self._req:
                 return
+            self._fallback_busy = False
             self.sub.setText(self.current.artist_text if self.current else "")
             self.player.setSource(QUrl.fromLocalFile(path))
             self.player.play()
@@ -258,12 +263,19 @@ class MiniPlayer(QFrame):
         if st == QMediaPlayer.MediaStatus.EndOfMedia:
             self.next()
         elif st == QMediaPlayer.MediaStatus.InvalidMedia:
-            if not self._fallback_local():
-                self.sub.setText(t("player_err", e="media"))
+            self._media_failed("media")
 
     def _on_error(self, err, msg=""):
-        if err != QMediaPlayer.Error.NoError and not self._fallback_local():
-            self.sub.setText(t("player_err", e=msg or str(err)))
+        if err != QMediaPlayer.Error.NoError:
+            self._media_failed(msg or str(err))
+
+    def _media_failed(self, why: str):
+        """To'g'ridan-to'g'ri oqim ochilmadi. QMediaPlayer bitta xato uchun ham mediaStatusChanged(InvalidMedia),
+        ham errorOccurred yuboradi: birinchisi zaxirani boshlaydi, ikkinchisi esa zaxira yuklanayotganda
+        "Не удалось воспроизвести" deb yozib qo'yardi. Endi zaxira ishlayotgan paytda xato ko'rsatilmaydi."""
+        if self._fallback_local() or self._fallback_busy:
+            return
+        self.sub.setText(t("player_err", e=why))
 
     def _update_buttons(self):
         playing = bool(self.player) and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState

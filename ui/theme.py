@@ -143,6 +143,13 @@ QPushButton#Nav {{ text-align: left; padding: 11px 16px; border: none; border-ra
 QPushButton#Nav:hover {{ background: {c['hover']}; }}
 QPushButton#Nav:checked {{ background: {c['chip']}; }}
 #TopBar {{ background: transparent; }}
+QMainWindow#MainWin {{ background: {c['border']}; }}
+QPushButton#WinBtn, QPushButton#WinClose {{ background: transparent; border: none; border-radius: 0;
+    padding: 0; min-height: 0; }}
+QPushButton#WinBtn:hover {{ background: {c['hover']}; }}
+QPushButton#WinBtn:pressed {{ background: {c['press']}; }}
+QPushButton#WinClose:hover {{ background: #e81123; }}
+QPushButton#WinClose:pressed {{ background: #f1707a; }}
 QLineEdit#Search {{ background: {c['input']}; border: 1px solid transparent; border-radius: 8px;
     padding: 9px 14px 9px 6px; font-size: 15px; }}
 QLineEdit#Search:focus {{ border: 1px solid {c['text3']}; background: {c['bg2']}; }}

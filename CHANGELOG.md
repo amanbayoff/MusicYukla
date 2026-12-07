@@ -4,6 +4,18 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.4.1 — 2026-12-07
+
+### Tuzatildi
+- Qo'shiqni tinglash yoki videoni ochishda bir necha soniya **"Не удалось воспроизвести: media" / "Не удалось
+  открыть видео"** yozuvi chiqib, keyin o'zi ishlab ketardi. Endi bu vaqtda "Tayyorlanmoqda…" ko'rinadi, xato
+  faqat haqiqatan ochib bo'lmasa chiqadi.
+
+### O'zgardi
+- **O'z oyna ramkasi**: Windows'ning oddiy sarlavha chizig'i o'rniga dastur uslubidagi yig'ish / yoyish / yopish
+  tugmalari. Oynani yuqori bo'sh joydan sudrash, ikki marta bosib yoyish, chetlaridan o'lchamini o'zgartirish va
+  ekran chetiga yopishtirish (Snap) ishlaydi; Windows 11 da burchaklar yumaloq.
+
 ## 1.4.0 — 2026-12-07
 
 ### O'zgardi

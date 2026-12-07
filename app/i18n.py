@@ -12,6 +12,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "search_ph": {"uz": "Artist yoki qo'shiq nomi (masalan: Bojalar / Божалар)",
                   "ru": "Исполнитель или песня (например: Bojalar / Божалар)"},
     "theme_toggle": {"uz": "Tungi / kunduzgi rejim", "ru": "Тёмная / светлая тема"},
+    "win_min": {"uz": "Yig'ish", "ru": "Свернуть"},
+    "win_max": {"uz": "Yoyish", "ru": "Развернуть"},
+    "win_restore": {"uz": "Kichraytirish", "ru": "Восстановить"},
     # bosh sahifa
     "country_UZ": {"uz": "O'zbekiston", "ru": "Узбекистан"},
     "country_KZ": {"uz": "Qozog'iston", "ru": "Казахстан"},

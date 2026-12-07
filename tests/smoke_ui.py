@@ -774,6 +774,51 @@ check(ctx.settings.get("cookies_browser") == "" and not os.path.exists(_bl.cooki
       and _sp.lbl_yt.text() == t("yt_not_connected") and _sp.cmb_cookies.currentData() == "",
       "YouTube hisobi: 'Chiqish' kukilarni o'chiradi")
 
+# ---------------- Pleer: oqim ochilmasa zaxira yuklanayotganda xato chiqmasin (InvalidMedia + errorOccurred)
+import ui.player as _plm  # noqa: E402
+import ui.youtube_page as _ypm  # noqa: E402
+from PySide6.QtMultimedia import QMediaPlayer as _QMP  # noqa: E402
+from app.models import Track as _Tr  # noqa: E402
+_jobs = []
+_ra = (_plm.run_async, _ypm.run_async)
+_plm.run_async = _ypm.run_async = lambda fn, *a, on_done=None, on_error=None, **k: _jobs.append((on_done, on_error))
+_mp = win.player
+_mp.play_track(_Tr("abcdefghijk", "Sinov qo'shiq", ["Artist"]))
+_mp._on_status(_QMP.MediaStatus.InvalidMedia)          # to'g'ridan-to'g'ri oqim ochilmadi -> zaxira boshlandi
+_mp._on_error(_QMP.Error.ResourceError, "media")       # o'sha xatoning ikkinchi signali
+check(_mp.sub.text() == t("player_loading") and len(_jobs) == 2,
+      "Mini-pleer: zaxira yuklanayotganda 'Tinglab bo'lmadi' chiqmaydi")
+_jobs[-1][1](RuntimeError("tarmoq yo'q"))
+check(_mp.sub.text() != t("player_loading") and not _mp._fallback_busy, "Mini-pleer: zaxira ham o'xshamasa xato ko'rsatiladi")
+_mp.stop()
+_jobs.clear()
+_vp = win.watch.video
+_vp.load("https://www.youtube.com/watch?v=abcdefghijk")
+_jobs[-1][0]({"url": "http://127.0.0.1:9/x.m3u8"})
+_vp._on_status(_QMP.MediaStatus.InvalidMedia)
+_vp._on_error(_QMP.Error.ResourceError, "media")
+check(_vp.msg.text() == t("video_loading") and _vp.stack.currentWidget() is _vp.msg,
+      "Video pleer: zaxira yuklanayotganda 'Не удалось открыть видео' chiqmaydi")
+_vp.stop()
+_plm.run_async, _ypm.run_async = _ra
+
+# ---------------- O'z ramkamiz (Windows tizim sarlavhasi yo'q)
+check(bool(win.windowFlags() & Qt.WindowType.FramelessWindowHint), "Ramka: tizim sarlavhasi o'chirilgan")
+win.showNormal()
+pump(50)
+check(win.win_btns.isVisible() and win.win_btns.btn_max.property("win_icon") == "win_max"
+      and all(g.isVisible() for g in win.grips.grips.values()) and win.contentsMargins().left() == 1,
+      "Ramka: tugmalar, chet tutqichlari va 1 px chegara")
+win.win_btns.btn_max.click()
+pump(100)
+check(win.isMaximized() and win.win_btns.btn_max.property("win_icon") == "win_restore"
+      and not any(g.isVisible() for g in win.grips.grips.values()) and win.contentsMargins().left() == 0,
+      "Ramka: yoyish tugmasi -> 'tiklash' belgisi, tutqichlar yashiringan")
+shot("45_frame_max")
+win.win_btns.btn_max.click()
+pump(100)
+check(not win.isMaximized(), "Ramka: qayta bosish oynani tiklaydi")
+
 print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
 win._force_close = True
 win.close()

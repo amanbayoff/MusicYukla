@@ -201,6 +201,7 @@ class VideoPlayer(QFrame):
         self._req = 0
         self._url = ""
         self._fallback = False
+        self._fallback_busy = False  # zaxira (kesh) yuklanmoqda: shu payt xato ko'rsatilmaydi
         self.surface = VideoSurface()
         self.surface.setStyleSheet("background: #000;")
         self.msg = label("", None, wrap=True)
@@ -271,6 +272,7 @@ class VideoPlayer(QFrame):
     def load(self, url: str):
         self._url = url
         self._fallback = False
+        self._fallback_busy = False
         self._req += 1
         req = self._req
         if self.player:
@@ -302,6 +304,7 @@ class VideoPlayer(QFrame):
 
     def _err(self, req, e):
         if req == self._req:
+            self._fallback_busy = False
             self._show_msg(t("video_err", e=friendly(e)))
             if needs_login(e) and hasattr(self.ctx, "offer_login"):
                 self.ctx.offer_login("")
@@ -310,6 +313,7 @@ class VideoPlayer(QFrame):
         if self._fallback or not self._url:
             return False
         self._fallback = True
+        self._fallback_busy = True
         self._req += 1
         req = self._req
         self._show_msg(t("video_loading"))
@@ -321,6 +325,7 @@ class VideoPlayer(QFrame):
     def _play_file(self, req, path):
         if req != self._req:
             return
+        self._fallback_busy = False
         self.stack.setCurrentWidget(self.surface)
         self.msg.lower()
         self.player.setSource(QUrl.fromLocalFile(path))
@@ -361,12 +366,19 @@ class VideoPlayer(QFrame):
     def _on_status(self, st):
         if st == QMediaPlayer.MediaStatus.EndOfMedia:
             self.ended.emit()
-        elif st == QMediaPlayer.MediaStatus.InvalidMedia and not self._fallback_local():
-            self._show_msg(t("video_err", e="media"))
+        elif st == QMediaPlayer.MediaStatus.InvalidMedia:
+            self._media_failed("media")
 
     def _on_error(self, err, msg=""):
-        if err != QMediaPlayer.Error.NoError and not self._fallback_local():
-            self._show_msg(t("video_err", e=msg or str(err)))
+        if err != QMediaPlayer.Error.NoError:
+            self._media_failed(msg or str(err))
+
+    def _media_failed(self, why: str):
+        """InvalidMedia va errorOccurred bitta xato uchun ikkalasi keladi: birinchisi zaxirani boshlaydi,
+        ikkinchisi zaxira yuklanayotganda xato yozmasligi kerak (avval "Не удалось открыть видео" chiqardi)."""
+        if self._fallback_local() or self._fallback_busy:
+            return
+        self._show_msg(t("video_err", e=why))
 
 
 class WatchPage(ScrollPage):

@@ -180,3 +180,12 @@ yorliqlar/exe o'chiriladi. `make_update`: exe nomi o'zgargan eski versiyaga patc
 Chromium - o'sha brauzer alohida profilda (--user-data-dir, --remote-debugging-port), CDP Storage.getCookies,
 LOGIN_INFO/SAPISID chiqqach Browser.close; natija `%APPDATA%\YuklaPro\youtube_cookies.txt`.
 smoke 119/119 (pytest 118/4 skip). Haqiqiy brauzerda (Google kirishni rad etmaydimi) Windows'da sinalmagan.
+
+### 18 [x]
+1.4.1. Pleer: QMediaPlayer bitta xato uchun `mediaStatusChanged(InvalidMedia)` va `errorOccurred` ikkalasini yuboradi;
+birinchisi zaxirani (keshga yuklash) boshlardi, ikkinchisi zaxira ishlayotganda "Не удалось воспроизвести/открыть
+видео" yozardi. `_media_failed` + `_fallback_busy` (mini-pleer va video pleer). To'g'ridan-to'g'ri oqim nega Windows'da
+ochilmasligi (googlevideo/HLS + Qt FFmpeg) tekshirilmagan - zaxira 3-4 s oladi. O'z ramka: `ui\titlebar.py`
+(FramelessWindowHint + Min/Max hint, startSystemMove/Resize, chet tutqichlari, 1 px chegara, Win11 DWM yumaloq
+burchak). pytest 119/4 skip, smoke 126/126. Windows'da (Snap, panel orqali yig'ish, yoyilganda vazifalar paneli
+yopilmasligi) qo'lda sinalmagan.

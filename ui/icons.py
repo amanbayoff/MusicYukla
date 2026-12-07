@@ -104,6 +104,20 @@ def draw(p: QPainter, name: str, color: QColor):
         _stroke(p, color, 2.2)
         p.drawLine(QPointF(19.5, 12), QPointF(5, 12))
         p.drawPolyline([QPointF(11, 5.5), QPointF(4.5, 12), QPointF(11, 18.5)])
+    elif name == "win_min":
+        _stroke(p, color, 1.3)
+        p.drawLine(QPointF(7, 12), QPointF(17, 12))
+    elif name == "win_max":
+        _stroke(p, color, 1.3)
+        p.drawRoundedRect(QRectF(7, 7, 10, 10), 1.5, 1.5)
+    elif name == "win_restore":
+        _stroke(p, color, 1.3)
+        p.drawRoundedRect(QRectF(7, 9, 8, 8), 1.5, 1.5)
+        p.drawPolyline([QPointF(9.5, 7), QPointF(17, 7), QPointF(17, 14.5)])
+    elif name == "win_close":
+        _stroke(p, color, 1.3)
+        p.drawLine(QPointF(7, 7), QPointF(17, 17))
+        p.drawLine(QPointF(17, 7), QPointF(7, 17))
     elif name == "close":
         _stroke(p, color, 2.2)
         p.drawLine(QPointF(6, 6), QPointF(18, 18))

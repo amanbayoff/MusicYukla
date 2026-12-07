@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QMessageBox,
                                QStackedWidget, QVBoxLayout, QWidget)
@@ -21,6 +21,7 @@ from .youtube_page import WatchPage, YouTubePage
 from .player import MiniPlayer
 from .settings_page import SettingsPage
 from .theme import C
+from .titlebar import DragArea, ResizeGrips, WindowButtons, frameless_flags, round_corners
 from .update_bar import UpdateBar
 from .widgets import GradientBackground, Toast, ask, button, label, refresh_icons
 
@@ -41,6 +42,9 @@ class MainWindow(QMainWindow):
         self.ytdlp_source = app_ctx.ytdlp_source
         self._back: list[tuple] = []
         self._playing = ""
+        self.setObjectName("MainWin")
+        # Windows tizim ramkasi o'rniga o'z sarlavhamiz (tugmalar yuqori o'ngda, bo'sh joydan sudraladi)
+        self.setWindowFlags(frameless_flags())
         self.setWindowTitle("YuklaPro")
         self.setWindowIcon(QIcon(asset("icon.png")))
         self.resize(1320, 860)
@@ -57,7 +61,8 @@ class MainWindow(QMainWindow):
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 18, 14, 18)
         sl.setSpacing(4)
-        logo_row = QHBoxLayout()
+        logo_w = DragArea()
+        logo_row = QHBoxLayout(logo_w)
         logo_row.setContentsMargins(10, 0, 0, 18)
         self.logo_icon = label()
         logo = QPixmap(asset("icon_small.png")).scaled(
@@ -67,7 +72,7 @@ class MainWindow(QMainWindow):
         logo_row.addWidget(self.logo_icon)
         logo_row.addWidget(label("YuklaPro", "Logo"))
         logo_row.addStretch(1)
-        sl.addLayout(logo_row)
+        sl.addWidget(logo_w)
         self.nav = QButtonGroup(self)
         self.nav_btns = {}
         for idx, key, ic in ((HOME, "nav_home", "home"), (SEARCH, "nav_search", "search"),
@@ -84,10 +89,10 @@ class MainWindow(QMainWindow):
         sl.addWidget(self.side_info)
 
         # ---- yuqori panel
-        top = QWidget()
+        top = DragArea()
         top.setObjectName("TopBar")
         tl = QHBoxLayout(top)
-        tl.setContentsMargins(36, 14, 24, 6)
+        tl.setContentsMargins(36, 14, 8, 6)
         self.search = QLineEdit()
         self.search.setObjectName("Search")
         self.search.setPlaceholderText(t("search_ph"))
@@ -101,6 +106,17 @@ class MainWindow(QMainWindow):
         tl.addWidget(self.search, 1)
         tl.addStretch(1)
         tl.addWidget(self.btn_theme)
+        self.win_btns = WindowButtons(self)
+        wb = QVBoxLayout()
+        wb.setContentsMargins(8, 0, 0, 0)
+        wb.addWidget(self.win_btns)
+        wb.addStretch(1)
+        topw = QWidget()
+        tw = QHBoxLayout(topw)
+        tw.setContentsMargins(0, 0, 0, 0)
+        tw.setSpacing(0)
+        tw.addWidget(top, 1)
+        tw.addLayout(wb)
 
         # ---- sahifalar
         self.stack = QStackedWidget()
@@ -121,7 +137,7 @@ class MainWindow(QMainWindow):
         content = QVBoxLayout()
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
-        content.addWidget(top)
+        content.addWidget(topw)
         self.update_bar = UpdateBar()
         ub = QHBoxLayout()
         ub.setContentsMargins(36, 4, 24, 4)
@@ -141,6 +157,8 @@ class MainWindow(QMainWindow):
         rl.addLayout(mid, 1)
         rl.addWidget(self.player)
         self.toast_w = Toast(root)
+        self.grips = ResizeGrips(self)
+        self._sync_frame()
 
         # ---- ulanishlar
         self.nav.idClicked.connect(self.show_page)
@@ -308,6 +326,7 @@ class MainWindow(QMainWindow):
         self.btn_theme.setIcon(icons.icon("sun" if self.theme.is_dark() else "moon", C["text"], 22))
         self.search_action.setIcon(icons.icon("search", C["text2"], 20))
         self.player.refresh_theme()
+        self.win_btns.refresh()
         for p in self.panels:
             p.view.viewport().update()
         self.centralWidget().update()
@@ -443,6 +462,29 @@ class MainWindow(QMainWindow):
         self.activateWindow()
         if page is not None:
             self.show_page(page)
+
+    # ------------------------------------------------------------ o'z ramkamiz
+    def _sync_frame(self):
+        """Yoyilganda chet chizig'i va tutqichlar yo'q; oddiy holatda 1 px chegara (ramkasiz oyna fonda yo'qolmasin)."""
+        m = 0 if (self.isMaximized() or self.isFullScreen()) else 1
+        self.setContentsMargins(m, m, m, m)
+        self.win_btns.sync()
+        self.grips.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.grips.update()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.WindowStateChange:
+            self._sync_frame()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not getattr(self, "_rounded", False):
+            self._rounded = True
+            round_corners(self)
 
     # ------------------------------------------------------------ uyqu rejimi
     def nativeEvent(self, event_type, message):
