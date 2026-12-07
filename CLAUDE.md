@@ -4,7 +4,7 @@
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.1.2).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.2.0).
 
 ## Papkalar va asosiy fayllar
 - `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
@@ -12,6 +12,7 @@ Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1
 - `app\media.py` — YouTube qidiruv, havola tahlili, video/audio/rasm yuklash (`process_media`).
 - `app\queue_store.py` — `%APPDATA%\MusicYukla\queue.json` (atomik), chala fayllar `%LOCALAPPDATA%\MusicYukla\partial`.
 - `app\errors.py` — xato tasnifi: `is_network`, `is_throttle`, `is_outdated`, `friendly`.
+- `app\power.py` — hammasi yuklangach uxlatish/o'chirish.
 - `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
   `autostart.py` (HKCU Run), `i18n.py` (barcha matnlar uz/ru), `models.py`, `textutil.py`, `paths.py`.
 - `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `youtube_page.py`, `notifier.py`...
@@ -39,8 +40,9 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Interfeys matnlari faqat o'zbek va rus tilida, faqat `app\i18n.py` orqali. Dizayn: mavjud uslub, qorong'i/yorug' mavzu.
 - Har yangi funksiyaga test.
 - Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
-- Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) -> commit + push -> GitHub Actions "Release" (Run workflow
-  yoki `v<versiya>` tegini push) Windows serverda yig'adi, selftest qiladi va GitHub Release chiqaradi.
+- Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) -> commit + `main` ga push. GitHub Actions "Release" o'zi
+  ishga tushadi (APP_VERSION o'zgarsa), Windows serverda yig'adi, selftest qiladi va GitHub Release chiqaradi.
+  Qo'lda: Actions -> Release -> Run workflow. Foydalanuvchi `main` ga to'g'ridan-to'g'ri push qilishga ruxsat bergan.
 
 ## Ma'lum muammolar va cheklovlar
 - YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\MusicYukla\ytdlp\`).

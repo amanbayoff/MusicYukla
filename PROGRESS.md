@@ -139,3 +139,10 @@ Testlar Linux'da (offscreen): pytest 69 o'tdi/4 skip, smoke_ui 88/88. Windows yi
 SHA256SUMS). Ishga tushirish: Actions -> Release -> Run workflow (faqat main'da) yoki `v<versiya>` tegi.
 Birinchi ishga tushirish (Run workflow, main): hamma qadam OK, v1.1.2 chiqdi (Setup 129 MB, Portable 175 MB).
 `tools/release.ps1` o'chirildi (endi kerak emas).
+
+### 13 [x]
+1.2.0, Sozlamalar: "Tezlik chegarasi" (yt-dlp ratelimit, umumiy KB/s parallel soniga bo'linadi), "Fayl allaqachon
+bo'lsa" (standart/o'tkazish/ustiga yozish/yangi nom; standart = eski xatti-harakat), "Hammasi yuklangach"
+(uxlatish/o'chirish, `app\power.py`; 60 s ogohlantirish + Bekor qilish; bir martalik, saqlanmaydi; ⏸ bo'lsa ishlamaydi).
+Release workflow: main ga APP_VERSION o'zgarishi tushsa o'zi reliz qiladi. Testlar (Linux offscreen): pytest 79/4 skip,
+smoke_ui 99/99. Haqiqiy uxlatish/o'chirish faqat soxta runner bilan sinalgan (Windows'da qo'lda tekshirilmagan).

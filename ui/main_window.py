@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QSize, QTimer
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow,
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QMessageBox,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from app import media
@@ -324,6 +324,7 @@ class MainWindow(QMainWindow):
         self._update_dl_badge()
         if not b or getattr(self.app_ctx, "window", self) is not self:  # qayta qurilgan eski oyna emas
             return
+        self._maybe_power_action()
         if not b.complete:  # to'xtatilganlari bor: partiya hali tugamagan, xabar chiqmaydi
             self.refresh_lists()
             return
@@ -338,6 +339,70 @@ class MainWindow(QMainWindow):
             if self.notifier().notify("MusicYukla", body):
                 return
         self.toast(t("finished_toast", name=b.name, done=c["done"], err=c["error"]), error=c["error"] > 0)
+
+    # ------------------------------------------------------------ hammasi yuklangach: uxlatish / o'chirish
+    power_delay = 60      # ogohlantirish soniyalari (testlarda kamaytiriladi)
+    power_runner = None   # testlar uchun: haqiqiy buyruq o'rniga chaqiriladi
+
+    def _maybe_power_action(self):
+        from app import power
+        action = self.settings.get("after_all")
+        if action not in ("sleep", "shutdown") or getattr(self, "_power_box", None) is not None:
+            return
+        if not power.queue_idle(self.manager.batches):
+            return
+        # bir marta bajariladi: keyingi navbat kompyuterni yana o'chirib qo'ymasin
+        self.settings.set("after_all", "none")
+        self.settings_page.set_after_all("none")
+        self._power_action = action
+        self._power_left = int(self.power_delay)
+        box = QMessageBox(self)
+        box.setWindowTitle(t("power_title"))
+        box.setIcon(QMessageBox.Icon.Warning)
+        self._power_now = box.addButton(t("power_now"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(t("cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setModal(False)
+        box.finished.connect(self._power_closed)
+        self._power_box = box
+        self._power_timer = QTimer(self)
+        self._power_timer.timeout.connect(self._power_tick)
+        self._power_text()
+        box.show()
+        self.showNormal()
+        self.raise_()
+        self._power_timer.start(1000)
+
+    def _power_text(self):
+        key = "power_sleep_in" if self._power_action == "sleep" else "power_shutdown_in"
+        self._power_box.setText(t(key, n=self._power_left))
+
+    def _power_tick(self):
+        self._power_left -= 1
+        if self._power_left <= 0:
+            self._power_fire()
+        else:
+            self._power_text()
+
+    def _power_closed(self, _r=None):
+        box = getattr(self, "_power_box", None)
+        if box is None:
+            return
+        fire = box.clickedButton() is self._power_now
+        self._power_timer.stop()
+        self._power_box = None
+        if fire:
+            self._power_fire()
+
+    def _power_fire(self):
+        from app import power
+        self._power_timer.stop()
+        box, self._power_box = getattr(self, "_power_box", None), None
+        if box is not None:
+            box.blockSignals(True)
+            box.close()
+            box.deleteLater()
+        if not power.run(self._power_action, runner=self.power_runner):
+            self.toast(t("power_fail"), error=True)
 
     def _is_foreground(self) -> bool:
         return self.isVisible() and not self.isMinimized() and self.isActiveWindow()

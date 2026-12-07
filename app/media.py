@@ -509,9 +509,12 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
         ext = os.path.splitext(src)[1].lower() or ".bin"
         name = make_filename(artist, title, number, width=width, max_len=max_len, translit=translit, ext=ext)
         final = os.path.join(dest_dir, name)
-        if os.path.exists(final) and not force:
-            from .downloader import unique_path
-            final = unique_path(final)
+        from .downloader import resolve_existing
+        final, skip = resolve_existing(final, force, "rename")
+        if skip:
+            p(1.0)
+            ok = True
+            return final, False
         shutil.move(src, final + ".part")
         os.replace(final + ".part", final)
         p(1.0)

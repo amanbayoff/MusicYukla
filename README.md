@@ -35,10 +35,10 @@ GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` pay
 
 Hammasi GitHub'ning o'zida (kompyuterda Inno Setup yoki GitHub CLI kerak emas):
 1. `app\paths.py` (APP_VERSION) va `installer.iss` (AppVersion) da versiyani oshiring, masalan `1.1.3`.
-2. O'zgarishlar `main` tarmog'iga tushsin (push yoki Pull request -> Merge).
-3. GitHub: Actions -> "Release" -> "Run workflow". Windows serverda yig'iladi, selftest qilinadi va
-   `v<versiya>` relizi yaratiladi (Setup + Portable + SHA256SUMS.txt), ~10-15 daqiqa.
-   Versiya oshirilmasa, "relizi allaqachon bor" deb to'xtaydi.
+2. O'zgarishlar `main` tarmog'iga tushsin (push yoki Pull request -> Merge). Versiya oshgani uchun GitHub Actions
+   "Release" o'zi ishga tushadi: Windows serverda yig'adi, selftest qiladi va `v<versiya>` relizini yaratadi
+   (Setup + Portable + SHA256SUMS.txt), ~10-15 daqiqa.
+3. Qo'lda ishga tushirish ham mumkin: Actions -> "Release" -> "Run workflow".
 
 Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqat ruxsati borlar ko'radi).
 

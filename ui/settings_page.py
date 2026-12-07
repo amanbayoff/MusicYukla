@@ -63,8 +63,39 @@ class SettingsPage(ScrollPage):
         self.sp_par = QSpinBox()
         self.sp_par.setRange(1, 8)
         self.sp_par.setValue(int(s.get("parallel")))
-        self.sp_par.valueChanged.connect(lambda v: s.set("parallel", int(v)))
+        self.sp_par.valueChanged.connect(self._parallel)
         form.addRow(t("s_parallel"), self.sp_par)
+
+        from app.config import RATE_LIMITS
+        self.cmb_rate = QComboBox()
+        for kb in RATE_LIMITS:
+            text = (t("rate_none") if not kb else t("rate_mb", n=f"{kb / 1024:g}") if kb >= 1024
+                    else t("rate_kb", n=kb))
+            self.cmb_rate.addItem(text, kb)
+        self.cmb_rate.setCurrentIndex(max(0, self.cmb_rate.findData(int(s.get("rate_limit_kbs")))))
+        self.cmb_rate.setToolTip(t("rate_hint"))
+        self.cmb_rate.currentIndexChanged.connect(self._rate)
+        form.addRow(t("s_rate"), self.cmb_rate)
+
+        self.cmb_exists = QComboBox()
+        for key in ("auto", "skip", "overwrite", "rename"):
+            self.cmb_exists.addItem(t("exists_" + key), key)
+        self.cmb_exists.setCurrentIndex(max(0, self.cmb_exists.findData(s.get("on_exists"))))
+        self.cmb_exists.currentIndexChanged.connect(self._on_exists)
+        form.addRow(t("s_on_exists"), self.cmb_exists)
+
+        self.cmb_after = QComboBox()
+        for key in ("none", "sleep", "shutdown"):
+            self.cmb_after.addItem(t("after_" + key), key)
+        self.cmb_after.setCurrentIndex(max(0, self.cmb_after.findData(s.get("after_all"))))
+        self.cmb_after.setToolTip(t("after_hint"))
+        self.cmb_after.currentIndexChanged.connect(
+            lambda i: s.set("after_all", self.cmb_after.itemData(i)))
+        abox = QVBoxLayout()
+        abox.setSpacing(6)
+        abox.addWidget(self.cmb_after)
+        abox.addWidget(label(t("after_hint"), "Small", wrap=True))
+        form.addRow(t("s_after_all"), abox)
 
         self.sp_len = QSpinBox()
         self.sp_len.setRange(40, 200)
@@ -181,6 +212,31 @@ class SettingsPage(ScrollPage):
                 self.cbs[key].blockSignals(False)
                 return
         self.ctx.settings.set(key, on)
+
+    def _apply_rate(self):
+        from app import downloader
+        st = self.ctx.settings
+        downloader.set_rate_limit(st.get("rate_limit_kbs"), st.get("parallel"))
+
+    def _parallel(self, v):
+        self.ctx.settings.set("parallel", int(v))
+        self._apply_rate()
+
+    def _rate(self, i):
+        self.ctx.settings.set("rate_limit_kbs", int(self.cmb_rate.itemData(i)))
+        self._apply_rate()
+
+    def _on_exists(self, i):
+        from app import downloader
+        val = self.cmb_exists.itemData(i)
+        self.ctx.settings.set("on_exists", val)
+        downloader.ON_EXISTS = val
+
+    def set_after_all(self, key: str):
+        """Tashqaridan (masalan, amal bajarilgach "none" ga qaytarish) - signal yubormasdan."""
+        self.cmb_after.blockSignals(True)
+        self.cmb_after.setCurrentIndex(max(0, self.cmb_after.findData(key)))
+        self.cmb_after.blockSignals(False)
 
     def _cookies(self, i):
         from app import downloader

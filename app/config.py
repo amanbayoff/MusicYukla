@@ -17,6 +17,8 @@ def auto_parallel(cpu_count: int | None = None) -> int:
     return max(2, min(6, n // 2))
 
 
+RATE_LIMITS = (0, 512, 1024, 2048, 5120, 10240)  # KB/s
+
 DEFAULTS = {
     "download_dir": "",          # bo'sh bo'lsa: Music/MusicYukla
     "language": "uz",            # uz | ru
@@ -35,6 +37,9 @@ DEFAULTS = {
     "auto_resume": True,          # ochilganda tugallanmagan yuklashlar o'zi davom etadi
     "autostart": False,           # Windows bilan birga (kichraytirilgan) ishga tushish
     "normalize": True,            # ovozni tenglash (loudnorm -14 LUFS), faqat audio yuklashlarga
+    "rate_limit_kbs": 0,          # umumiy tezlik chegarasi, KB/s (0 = cheklovsiz)
+    "on_exists": "auto",          # fayl bor bo'lsa: auto | skip | overwrite | rename
+    "after_all": "none",          # navbat tugagach: none | sleep | shutdown (faqat shu seansga, saqlanmaydi)
     "notify": True,               # partiya tugaganda Windows bildirishnomasi (oyna orqada bo'lsa)
     "home_country": "UZ",
     "home_top": 50,
@@ -79,6 +84,12 @@ class Settings:
             self._data["language"] = "uz"
         if self._data["theme"] not in ("system", "dark", "light"):
             self._data["theme"] = "system"
+        if self._data["rate_limit_kbs"] not in RATE_LIMITS:
+            self._data["rate_limit_kbs"] = 0
+        if self._data["on_exists"] not in ("auto", "skip", "overwrite", "rename"):
+            self._data["on_exists"] = "auto"
+        # kompyuterni o'chirish/uxlatish tanlovi xavfli: keyingi ochilishda o'z-o'zidan qayta yoqilmasin
+        self._data["after_all"] = "none"
 
     def save(self) -> None:
         with self._lock:

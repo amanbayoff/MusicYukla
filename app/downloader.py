@@ -45,6 +45,28 @@ class _QuietLogger:
 
 COOKIES_BROWSER = ""  # sozlamadan: "", "firefox", "edge", "chrome", ..., "file" (cookies.txt)
 COOKIES_FILE = ""     # COOKIES_BROWSER == "file" bo'lsa: cookies.txt yo'li
+RATE_LIMIT = 0        # bitta yuklash uchun bayt/s (0 = cheklovsiz); set_rate_limit() orqali
+ON_EXISTS = "auto"    # fayl allaqachon bor bo'lsa: auto | skip | overwrite | rename
+
+
+def set_rate_limit(total_kbs: int, parallel: int) -> None:
+    """Umumiy tezlik chegarasi (KB/s) parallel yuklashlar orasida teng bo'linadi."""
+    global RATE_LIMIT
+    total = max(0, int(total_kbs or 0)) * 1024
+    RATE_LIMIT = total // max(1, int(parallel or 1)) if total else 0
+
+
+def resolve_existing(final: str, force: bool, default: str) -> tuple[str, bool]:
+    """Yakuniy fayl bor bo'lsa nima qilish. Qaytaradi: (yo'l, o'tkazib_yuborilsinmi).
+    default - "auto" rejimidagi eski xatti-harakat: musiqa uchun "skip", video/havola uchun "rename"."""
+    if force or not os.path.exists(final):
+        return final, False
+    mode = ON_EXISTS if ON_EXISTS in ("skip", "overwrite", "rename") else default
+    if mode == "skip":
+        return final, True
+    if mode == "rename":
+        return unique_path(final), False
+    return final, False  # overwrite: os.replace eski faylni almashtiradi
 
 
 def ytdlp_base_opts() -> dict:
@@ -66,6 +88,8 @@ def ytdlp_base_opts() -> dict:
             opts["cookiefile"] = thread_copy(COOKIES_FILE)
     elif COOKIES_BROWSER:
         opts["cookiesfrombrowser"] = (COOKIES_BROWSER,)
+    if RATE_LIMIT:
+        opts["ratelimit"] = RATE_LIMIT
     return opts
 
 
@@ -402,8 +426,12 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
     fname = make_filename(artist, title, number, width=width, max_len=max_len, translit=translit)
     os.makedirs(dest_dir, exist_ok=True)
     final = os.path.join(dest_dir, fname)
-    if os.path.isfile(final) and os.path.getsize(final) > 10_000 and not force:
-        return final, False
+    if os.path.isfile(final) and os.path.getsize(final) <= 10_000:
+        pass  # chala/buzuq qoldiq: ustiga yoziladi
+    else:
+        final, skip = resolve_existing(final, force, "skip")
+        if skip:
+            return final, False
 
     own = workdir is None
     work = workdir or os.path.join(cache_dir(), "work", f"{track.video_id}-{uuid.uuid4().hex[:6]}")

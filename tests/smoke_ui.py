@@ -557,6 +557,57 @@ sp.cmb_cookies.setCurrentIndex(sp.cmb_cookies.findData(""))
 check(_dl.COOKIES_BROWSER == "" and sp.btn_cookie_check.isHidden(), "Kukilar: 'Ishlatilmasin' ga qaytdi")
 QFileDialog.getOpenFileName = _orig_dlg
 
+# ---------------- 1.2.0: tezlik chegarasi, fayl bor bo'lsa, hammasi yuklangach
+sp.cmb_rate.setCurrentIndex(sp.cmb_rate.findData(2048))
+check(ctx.settings.get("rate_limit_kbs") == 2048
+      and _dl.RATE_LIMIT == 2048 * 1024 // int(ctx.settings.get("parallel")), "Tezlik: 2 MB/s parallel bo'yicha bo'lindi")
+sp.sp_par.setValue(2)
+check(_dl.RATE_LIMIT == 2048 * 1024 // 2, "Tezlik: parallel soni o'zgarsa qayta hisoblandi")
+sp.cmb_rate.setCurrentIndex(0)
+check(_dl.RATE_LIMIT == 0 and "ratelimit" not in _dl.ytdlp_base_opts(), "Tezlik: cheklovsiz")
+sp.cmb_exists.setCurrentIndex(sp.cmb_exists.findData("rename"))
+check(ctx.settings.get("on_exists") == "rename" and _dl.ON_EXISTS == "rename", "Fayl bor bo'lsa: 'Yangi nom' saqlandi")
+sp.cmb_exists.setCurrentIndex(sp.cmb_exists.findData("auto"))
+check(_dl.ON_EXISTS == "auto", "Fayl bor bo'lsa: standartga qaytdi")
+win.show_page(SETTINGS)
+shot("29_settings_new")
+
+_power_calls = []
+win.power_runner = lambda a: _power_calls.append(a) or True
+win.power_delay = 2
+ctx.manager.cancel(None)  # oldingi sinovlardan qolgan to'xtatilganlar navbatni "band" qilmasin
+wait(lambda: not ctx.manager.active(), 10, "cancel all")
+pump(300)
+sp.cmb_after.setCurrentIndex(sp.cmb_after.findData("sleep"))
+check(ctx.settings.get("after_all") == "sleep", "Hammasi yuklangach: 'Uxlatish' tanlandi")
+ctx.manager.enqueue([_Track(video_id="pw1", title="Oxirgi", artists=["A"])], "Oxirgi", False, False, force=True)
+wait(lambda: getattr(win, "_power_box", None) is not None, 15, "power box")
+check(win._power_box is not None and win._power_box.isVisible(), "Hammasi yuklangach: ogohlantirish oynasi chiqdi")
+check(ctx.settings.get("after_all") == "none" and sp.cmb_after.itemData(sp.cmb_after.currentIndex()) == "none",
+      "Hammasi yuklangach: tanlov bir martalik ('Hech narsa'ga qaytdi)")
+shot("30_power_countdown")
+wait(lambda: _power_calls, 6, "power fire")
+check(_power_calls == ["sleep"], "Hammasi yuklangach: vaqt tugagach uxlatish chaqirildi")
+# bekor qilish
+_power_calls.clear()
+ctx.settings.set("after_all", "shutdown")
+win._maybe_power_action()
+_cancel_btn = [b for b in win._power_box.buttons() if b is not win._power_now][0]
+_cancel_btn.click()
+pump(3000)
+check(not _power_calls and win._power_box is None, "Hammasi yuklangach: 'Bekor qilish' o'chirishni to'xtatdi")
+# to'xtatilgan element bo'lsa ishlamaydi
+_pb = ctx.manager.enqueue([_Track(video_id="pw2", title="P", artists=["A"])], "P", False, False, force=True)
+ctx.manager.pause_all()
+pump(500)
+ctx.settings.set("after_all", "shutdown")
+win._maybe_power_action()
+check(getattr(win, "_power_box", None) is None and any(it.status == "pause" for it in _pb.items),
+      "Hammasi yuklangach: ⏸ bor bo'lsa o'chirmaydi")
+ctx.settings.set("after_all", "none")
+ctx.manager.cancel(None)
+win.power_runner = None
+
 if os.name == "nt":
     from app import autostart  # noqa: E402
     check("autostart" in cbs and not cbs["autostart"].isChecked(), "Sozlama: Windows bilan ishga tushish (standart o'chiq)")

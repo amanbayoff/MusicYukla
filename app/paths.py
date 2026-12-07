@@ -6,7 +6,7 @@ import shutil
 import sys
 
 APP_NAME = "MusicYukla"
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.2.0"
 
 
 def is_frozen() -> bool:
