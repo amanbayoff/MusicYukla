@@ -32,6 +32,7 @@ from app.downloader import DownloadManager  # noqa: E402
 from app.history import History  # noqa: E402
 from app.i18n import set_language  # noqa: E402
 from app.ytm import YTM  # noqa: E402
+from app.i18n import t as _t0  # noqa: E402
 from fake_ytm import FakeYTMusic  # noqa: E402
 from ui.images import ImageLoader  # noqa: E402
 from ui.theme import ThemeManager, app_font  # noqa: E402
@@ -202,6 +203,23 @@ t10.click()
 wait(lambda: 0 < len(win.home.panel.model.rows) <= 10, name="top10")
 check(len(win.home.panel.model.rows) == 10, "Top 10 almashtirgich")
 shot("02_home_ru_top10")
+
+# ---------------- Top 100 va trenddagi qo'shiqlar (1.6.0)
+check(sorted(b.property("n") for b in win.home.tgroup.buttons()) == [0, 10, 50, 100],
+      "Bosh sahifa: Top 10 / 50 / 100 va 'Trenddagi' tugmalari")
+t_trend = [b for b in win.home.tgroup.buttons() if b.property("n") == 0][0]
+t_trend.click()
+wait(lambda: len(win.home.panel.model.rows) >= 40, name="trend")
+check(len(win.home.panel.model.rows) == 40 and "trend" in win.home.src.text().lower()
+      and win.home.h1.text().startswith(_t0("trend_songs")), "Trenddagi qo'shiqlar: 40 ta (RU, explore)")
+check(ctx.settings.get("home_top") == 0, "Trenddagi: tanlov saqlanadi")
+shot("02b_home_trend")
+[b for b in win.home.tgroup.buttons() if b.property("n") == 100][0].click()
+wait(lambda: "Top 100" in win.home.h1.text() and win.home.panel.model.rows, name="top100")
+check("Top 100" in win.home.h1.text() and len(win.home.panel.model.rows) <= 100, "Top 100 tugmasi ishlaydi")
+t10.click()
+wait(lambda: 0 < len(win.home.panel.model.rows) <= 10, name="top10 again")
+check(win.btn_report.isVisible() and win.btn_quit.isVisible(), "Yuqori panel: 'Muammo haqida xabar' va 'Chiqish'")
 
 # ---------------- Qidiruv
 win.search.setText("Божалар")
@@ -1081,7 +1099,83 @@ win.win_btns.btn_max.click()
 pump(100)
 check(not win.isMaximized(), "Ramka: qayta bosish oynani tiklaydi")
 
-print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
-win._force_close = True
+# ---------------- Muammo haqida xabar (1.6.0)
+import app.report as _rep  # noqa: E402
+_sent = []
+_rep._upload = lambda path, body, tok, timeout=20: _sent.append((path, body))
+os.environ["YUKLAPRO_REPORT_TOKEN"] = "smoke"
+_rep._last_send = 0.0
+dlg = win.open_report()
+pump(100)
+check(dlg.isVisible() and dlg.name.text() == _rep.computer_name(), "Xabar oynasi: ism kompyuter nomi bilan to'ldirilgan")
+check(dlg.btn_log.isEnabled(), "Xabar oynasi: error.log bor - 'error.log bilan yuborish' faol")
+dlg.grab().save(os.path.join(SHOTS, "50_report_dialog.png"))
+dlg.submit(False)
+check(dlg.status.text() == _t0("report_need_text") and not _sent, "Xabar: matnsiz oddiy yuborish so'ralmaydi")
+dlg.name.setText("Sinovchi")
+dlg.text.setPlainText("Qo'shiq yuklanmayapti")
+dlg.submit(False)
+wait(lambda: dlg.result_state, name="report sent")
+check(dlg.result_state == "sent" and len(_sent) == 1 and "Ism: Sinovchi" in _sent[0][1]
+      and "Qo'shiq yuklanmayapti" in _sent[0][1] and "error.log" not in _sent[0][1],
+      "Xabar: ism va matn yuborildi (logsiz)")
+check(ctx.settings.get("report_name") == "Sinovchi", "Xabar: ism eslab qolinadi")
+dlg2 = win.open_report()
+dlg2.name.setText("")
+dlg2.submit(True)
+check(_t0("report_wait", n=1)[:10] in dlg2.status.text() and len(_sent) == 1, "Xabar: 1 daqiqada bittadan ko'p emas")
+_rep._last_send = 0.0
+dlg2.name.setText("")
+dlg2.submit(True)
+wait(lambda: dlg2.result_state, name="report with log")
+check(len(_sent) == 2 and "=== error.log" in _sent[1][1] and "smoke test" in _sent[1][1]
+      and dlg2.name.text() == _rep.computer_name(), "Xabar: error.log bilan, ism bo'sh bo'lsa kompyuter nomi")
+os.environ.pop("YUKLAPRO_REPORT_TOKEN")
+
+# ---------------- Fonda ishlash (1.6.0)
+check("run_in_background" in win.settings_page.cbs and win.settings_page.cbs["run_in_background"].isChecked(),
+      "Sozlamalar: 'Yopganda fonda ishlash' (standart yoqiq)")
+win.can_background = lambda: True          # offscreen'da tizim tepsisi yo'q
+from ui.images import ImageLoader as _IL  # noqa: E402
+win.show_page(YOUTUBE)
+pump(300)
+win.player.play_track(_Track(video_id="bg1", title="Fon qo'shig'i", artists=["Bojalar"]), [])
+eng = win.player.engine
+eng.state.emit({"t": 5, "d": 200, "paused": False})
+pump(50)
+eng.calls.clear()
 win.close()
+pump(200)
+check(win.isHidden() and win.bg.active and not getattr(win, "_closing", False),
+      "Fon: oyna yopilganda dastur fonga o'tdi (yopilmadi)")
+check(win.player.is_playing and "stop" not in eng.calls, "Fon: musiqa o'ynashda davom etadi")
+check(not win.youtube.timer.isActive() and len(_IL.instance().cache) == 0, "Fon: YouTube bo'limi uxladi, rasm keshi bo'shadi")
+_yv = win.youtube.view
+if _yv is not None:
+    _LS = type(_yv.page().lifecycleState())
+    check(_yv.page().lifecycleState() == _LS.Discarded, "Fon: YouTube sahifasi Discarded (xotira bo'shaydi)")
+check(win.bg.trims >= 1, "Fon: xotira qisqartirildi")
+win.player.pause()
+pump(50)
+check(win.bg.idle.isActive(), "Fon: pauzada pleer sahifasini yopish taymeri")
+win.bg._idle()
+check(win.bg.player_released and eng.calls[-1] == "stop", "Fon: uzoq pauzada pleer sahifasi yopildi")
+eng.calls.clear()
+win.player.resume()
+check(eng.calls and eng.calls[0][:2] == ("load", "bg1"), "Fon: ▶ bosilsa qo'shiq o'sha joydan qayta ochiladi")
+win.player.pause()
+win.bring_to_front()
+pump(300)
+check(win.isVisible() and not win.bg.active and win.youtube.timer.isActive(), "Fon: tray'dan oyna qaytdi, hammasi tiklandi")
+if _yv is not None:
+    check(_yv.page().lifecycleState() == _LS.Active, "Fon: YouTube sahifasi yana faol")
+win.show_page(HOME)
+
+import ui.main_window as _mwm  # noqa: E402
+_mwm.ask = lambda *a: True   # yuklashlar bo'lsa so'raladi - sinovda "Ha"
+win.quit_app()
+pump(50)
+check(getattr(win, "_closing", False) and not win.isVisible() and not win.bg.active,
+      "Dasturdan chiqish: oyna to'liq yopildi (fonga emas)")
+print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
 sys.exit(1 if FAILS else 0)

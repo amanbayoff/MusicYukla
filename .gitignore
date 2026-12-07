@@ -21,6 +21,7 @@ error.log
 *.ytdl
 
 # shaxsiy sozlamalar va maxfiy ma'lumotlar
+app/_report_token.py
 .env
 .env.*
 *.pem

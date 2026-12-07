@@ -80,12 +80,17 @@ class ScrollPage(QWidget):
 
 
 # ====================================================================== Bosh sahifa
+TOP_CHOICES = (10, 50, 100, 0)   # 0 - "Trenddagi" (hozir trendda / yangi chiqqan qo'shiqlar)
+
+
 class HomePage(ScrollPage):
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, parent=parent)
         self._req = 0
         self.country = ctx.settings.get("home_country")
-        self.top = int(ctx.settings.get("home_top"))
+        self.top = int(ctx.settings.get("home_top"))   # 10 | 50 | 100 | 0 = trenddagi qo'shiqlar
+        if self.top not in TOP_CHOICES:
+            self.top = 50
 
         chips = QHBoxLayout()
         chips.setSpacing(10)
@@ -99,8 +104,10 @@ class HomePage(ScrollPage):
             chips.addWidget(b)
         chips.addStretch(1)
         self.tgroup = QButtonGroup(self)
-        for n in (10, 50):
-            b = button(f"Top {n}", "Chip")
+        for n in TOP_CHOICES:
+            b = button(f"Top {n}" if n else t("trend_chip"), "Chip")
+            if not n:
+                b.setToolTip(t("trend_tip"))
             b.setCheckable(True)
             b.setChecked(n == self.top)
             b.setProperty("n", n)
@@ -136,6 +143,10 @@ class HomePage(ScrollPage):
         self.ctx.settings.set("home_country", self.country)
         self.load()
 
+    @property
+    def trend(self) -> bool:
+        return self.top == 0
+
     def _top(self, b):
         self.top = int(b.property("n"))
         self.ctx.settings.set("home_top", self.top)
@@ -145,10 +156,15 @@ class HomePage(ScrollPage):
         self._req += 1
         req = self._req
         self.show_loading()
-        self.h1.setText(f"{t('top_songs')} · {t('country_' + self.country)}")
+        head = t("trend_songs") if self.trend else f"{t('top_songs')} · Top {self.top}"
+        self.h1.setText(f"{head} · {t('country_' + self.country)}")
         self.src.setText("")
         self.panel.set_tracks([])
-        run_async(self.ctx.ytm.charts, self.country, self.top,
+        if self.trend:
+            fn, args = self.ctx.ytm.trending, (self.country,)
+        else:
+            fn, args = self.ctx.ytm.charts, (self.country, self.top)
+        run_async(fn, *args,
                   on_done=lambda r, q=req: self._loaded(q, r),
                   on_error=lambda e, q=req: self._failed(q, e))
 
@@ -158,8 +174,9 @@ class HomePage(ScrollPage):
         self.hide_status()
         for tr in res["tracks"]:
             tr.checked = False
-        self.panel.set_tracks(res["tracks"][: self.top])
-        method = t("method_charts") if res["method"] == "charts" else t("method_search")
+        self.panel.set_tracks(res["tracks"] if self.trend else res["tracks"][: self.top])
+        method = {"charts": t("method_charts"), "explore": t("method_explore")}.get(
+            res["method"], t("method_trend_search") if self.trend else t("method_search"))
         self.src.setText(t("source", src=f"{res['source']} ({method})"))
         self.artists.set_items(res.get("artists") or [])
 
@@ -169,7 +186,8 @@ class HomePage(ScrollPage):
         self.show_error(friendly(err))
 
     def _download(self, tracks, zip_, num, force):
-        name = f"Top {self.top} {t('country_' + self.country)} {datetime.date.today():%Y-%m-%d}"
+        head = t("trend_songs") if self.trend else f"Top {self.top}"
+        name = f"{head} {t('country_' + self.country)} {datetime.date.today():%Y-%m-%d}"
         self.ctx.download(tracks, name, zip_, num, force)
 
 

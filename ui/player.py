@@ -224,6 +224,17 @@ class MiniPlayer(QFrame):
         self._playing = False
         self._update_buttons()
 
+    def release(self) -> bool:
+        """Fonda uzoq pauzada: dvigatel sahifalari yopiladi (xotira bo'shaydi). ▶ bosilsa o'sha joydan ochiladi."""
+        if self._playing or self.engine is None or not getattr(self.engine, "vid", ""):
+            return False
+        if self.current and self._dur:
+            self._start = int(self.pos.value())
+        rel = getattr(self.engine, "release", None)
+        rel() if rel is not None else self.engine.stop()
+        self.save_state()
+        return True
+
     # ---------------------------------------------------------------- oxirgi qo'shiqni eslab qolish
     _TRACK_FIELDS = ("video_id", "title", "artists", "artist_ids", "album", "album_id", "thumb", "cover", "duration",
                      "is_video", "source")

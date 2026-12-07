@@ -101,6 +101,14 @@ jobs:
           }
           $global:LASTEXITCODE = 0
 
+      - name: Hisobot tokeni (REPORTS_TOKEN secret)
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          REPORTS_TOKEN: ${{ secrets.REPORTS_TOKEN }}
+        # "Muammo haqida xabar" -> YuklaPro-reports. Secret bo'lmasa xabarlar foydalanuvchi kompyuterida
+        # navbatda turadi va token qo'shilgan keyingi relizdan keyin yuboriladi.
+        run: python tools/make_report_token.py
+
       - name: Yig'ish (build.bat)
         if: steps.ver.outputs.skip != 'true'
         shell: cmd

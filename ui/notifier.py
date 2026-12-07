@@ -9,7 +9,8 @@ from app.paths import asset
 
 
 class Notifier(QObject):
-    clicked = Signal()
+    clicked = Signal()      # bildirishnoma bosildi -> "Yuklashlar"
+    opened = Signal()       # tray belgisi bosildi -> oyna (fondan qaytish)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -26,8 +27,9 @@ class Notifier(QObject):
             self._tray.setToolTip("YuklaPro")
             self._tray.messageClicked.connect(self.clicked)
             # tizim tepsisidagi belgini bosish ham oynani ochadi
-            self._tray.activated.connect(lambda reason: self.clicked.emit()
-                                         if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+            self._tray.activated.connect(lambda reason: self.opened.emit()
+                                         if reason in (QSystemTrayIcon.ActivationReason.Trigger,
+                                                       QSystemTrayIcon.ActivationReason.DoubleClick) else None)
         if not self._tray.isVisible():
             self._tray.show()   # bildirishnoma chiqishi uchun belgi ko'rinib turishi kerak
         return self._tray
@@ -40,6 +42,10 @@ class Notifier(QObject):
         if tray.contextMenu() is not menu:
             tray.setContextMenu(menu)
         tray.setToolTip(tooltip[:120])
+
+    def hide(self) -> None:
+        if self._tray is not None:
+            self._tray.hide()
 
     def notify(self, title: str, text: str) -> bool:
         if not self.available():

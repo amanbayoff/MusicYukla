@@ -170,6 +170,8 @@ class SettingsPage(ScrollPage):
             cb = QCheckBox(text)
             cb.setChecked(bool(s.get(key)))
             cb.toggled.connect(lambda on, k=key: self._behavior(k, bool(on)))
+            if key == "run_in_background":
+                cb.setToolTip(t("s_background_hint"))
             behavior.addWidget(cb)
             self.cbs[key] = cb
         form.addRow(t("s_behavior"), behavior)
@@ -436,7 +438,8 @@ class SettingsPage(ScrollPage):
     @staticmethod
     def behavior_options() -> list[tuple[str, str]]:
         from app import autostart
-        opts = [("auto_resume", t("s_auto_resume")), ("normalize", t("s_normalize")), ("notify", t("s_notify"))]
+        opts = [("auto_resume", t("s_auto_resume")), ("normalize", t("s_normalize")), ("notify", t("s_notify")),
+                ("run_in_background", t("s_background"))]
         if autostart.supported():
             opts.append(("autostart", t("s_autostart")))
         return opts

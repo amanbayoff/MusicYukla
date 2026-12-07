@@ -87,6 +87,9 @@ class FakeYTMusic:
             return {"title": "Top 50", "tracks": [song(f"c{i}", tt, a, f"UC{i}", views=v,
                                                      vtype="MUSIC_VIDEO_TYPE_OMV")
                                                 for i, (tt, a, v) in enumerate(CHART_TRACKS * 5)][:limit or 100]}
+        if pid.startswith("OLAKtrend"):
+            return {"title": "Trending " + pid[9:], "tracks": [song(f"t{i}", f"Trend qo'shiq {i}", f"Ijrochi {i}",
+                                                                   f"UCt{i}") for i in range(30)]}
         return {"tracks": []}
 
     def get_artist_albums(self, cid, params, limit=100):
@@ -114,6 +117,22 @@ class FakeYTMusic:
         return {"title": {"MPREalb1": "Bojalar", "MPREalb2": "Konsert 2019"}.get(bid, f"Singl {bid[-1]}"),
                 "type": "Album" if bid.startswith("MPREalb") else "Single", "year": "2020",
                 "thumbnails": th(f"https://lh3.googleusercontent.com/{bid}"), "tracks": tr}
+
+    location = ""
+
+    def set_location(self, country):
+        """ytmusicapi: YTMusic(location=...) - UZ qo'llab-quvvatlanmaydi."""
+        if country not in ("KZ", "RU"):
+            raise Exception("Location not supported")
+        self.location = country
+
+    def get_explore(self):
+        self._d()
+        if not self.location:
+            return {}
+        return {"trending": {"playlist": "VLOLAKtrend" + self.location,
+                             "items": [song(f"ti{i}", f"Trend item {i}") for i in range(5)]},
+                "new_videos": [song(f"nv{i}", f"Yangi klip {i}", vtype="MUSIC_VIDEO_TYPE_OMV") for i in range(10)]}
 
     def get_charts(self, country="ZZ"):
         self._d()

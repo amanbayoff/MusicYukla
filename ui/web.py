@@ -464,7 +464,7 @@ class BrowserPage(QWidget):
 
     def pause(self):
         """Sahifadagi video/audio to'xtatiladi (boshqa bo'limga o'tilganda yoki musiqa yoqilganda)."""
-        if self.view is not None:
+        if self.view is not None and not self.asleep():
             self.view.page().runJavaScript(
                 "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}});")
 
@@ -473,9 +473,40 @@ class BrowserPage(QWidget):
         if self.view is not None:
             self.view.setUrl(QUrl("about:blank"))
 
+    def asleep(self) -> bool:
+        """Sahifa fonda o'chirilgan (Discarded/Frozen): unga JS yuborilmaydi."""
+        if self.view is None:
+            return False
+        page = self.view.page()
+        return page.lifecycleState() != type(page.lifecycleState()).Active
+
+    def sleep(self):
+        """Fonga o'tishda: video to'xtatiladi, kuzatuv to'xtaydi, sahifa "Discarded" (xotira bo'shaydi)."""
+        self.timer.stop()
+        if self._playing:
+            self._playing = False
+            self._off = 0
+            self.video_playing.emit(False)
+        if self.view is None:
+            return
+        self.pause()
+        page = self.view.page()
+        LS = type(page.lifecycleState())
+        if not page.isVisible():   # Qt faqat ko'rinmas sahifani Discarded qiladi (oyna yashirilgan bo'lishi kerak)
+            page.setLifecycleState(LS.Discarded)
+
+    def wake(self):
+        if self.view is None:
+            return
+        page = self.view.page()
+        LS = type(page.lifecycleState())
+        if page.lifecycleState() != LS.Active:
+            page.setLifecycleState(LS.Active)  # Discarded bo'lsa - sahifa o'zi qayta yuklanadi
+        self.timer.start()
+
     # ------------------------------------------------------------------ ichki
     def _poll(self):
-        if self.view is not None:
+        if self.view is not None and not self.asleep():
             self.view.page().runJavaScript(_VIDEO_JS, 0, self._got_playing)
 
     def _got_playing(self, raw):
@@ -771,6 +802,15 @@ class WebAudio(QObject):
         if self.page is not None:
             self.page.setUrl(QUrl("about:blank"))
         self._drop_spare()
+
+    def release(self):
+        """stop() + sahifalar butunlay o'chiriladi (fonda: Chromium renderer xotirasi bo'shaydi)."""
+        self.stop()
+        for attr in ("page", "spare"):
+            pg = getattr(self, attr)
+            if pg is not None:
+                setattr(self, attr, None)
+                pg.deleteLater()
 
     @property
     def playing(self) -> bool:

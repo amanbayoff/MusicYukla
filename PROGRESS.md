@@ -266,3 +266,29 @@ HardwareMediaKeyHandling o'chiq), tray menyu (`Notifier.set_menu`), `last_track`
 pytest 144/6 skip, smoke 179/179. Haqiqiy youtube.com/music.youtube.com, reklama, Google kirish, media
 tugmalar va tray Windows'da qo'lda tekshirilmagan (bulutda tarmoq yopiq).
 
+
+### 26 [x]
+1.6.0. "Muammo haqida xabar": `app\report.py` (ism/kompyuter/versiya/matn + ixtiyoriy error.log oxiri 200 KB,
+sanitizatsiya: foydalanuvchi papkasi, USERNAME, token/cookie/e-pochta; GitHub contents API PUT ->
+`amanbayoff/YuklaPro-reports/user-errors/<sana>_<ism>_<pc>_<id>.txt`; token yo'q/tarmoq xatosi -> `reports_outbox`,
+ochilishdan 20 s keyin va har muvaffaqiyatli yuborishda yuboriladi; 1 daqiqada 1 ta; 422 "sha" = allaqachon bor).
+`ui\report_dialog.py` (yuqori panel tugmasi va tray menyusi). Token: `REPORTS_TOKEN` secret ->
+`tools\make_report_token.py` (XOR) -> `app\_report_token.py` (gitignore, spec hiddenimport). CLAUDE.md/AGENTS.md:
+sessiya boshida hisobotlarni o'qish tartibi. Reports repo yaratildi (user-errors/, processed/).
+
+### 27 [x]
+Fonda ishlash: `run_in_background` (standart yoqiq, Sozlamalar). closeEvent -> `go_background` (hide, tray menyu,
+bir martalik bildirishnoma). `ui\background.py`: YouTube `sleep()` (timer to'xtaydi, sahifa Discarded, JS
+yuborilmaydi) / `wake()`, ImageLoader.trim + QPixmapCache, gc + EmptyWorkingSet (Linux malloc_trim),
+BELOW_NORMAL; 60 s pauzada `MiniPlayer.release()` -> `WebAudio.release()` (sahifalar o'chiriladi, ▶ - o'sha joydan).
+"Dasturdan chiqish" (⏻ va tray) - to'liq chiqish. `setQuitOnLastWindowClosed(False)`: chiqish closeEvent'da
+(til almashtirishda `_replaced`). `--minimized` + fon -> faqat tray. `ui\single_instance.py`: ikkinchi nusxa
+mavjudini ochadi (restartda server yopiladi). selftest: report/background/single_instance importi, token bor-yo'qligi.
+Haqiqiy Windows trayi, EmptyWorkingSet natijasi (MB) va Discarded'dan keyingi xotira qo'lda o'lchanmagan.
+
+### 28 [x]
+Bosh sahifa: Top 10/50/100 + "Trenddagi" (home_top=0). `YTM.charts(top=100)`: chart qisqa bo'lsa ommabop
+playlistlar bilan to'ldiriladi (4 tagacha). `YTM.trending()`: `YTMusic(location=KZ/RU).get_explore()` "trending"
+playlisti + new_videos (40 ta); UZ (location qo'llab-quvvatlanmaydi) va xatoda - yil bilan playlist qidiruvi.
+Haqiqiy YouTube Music javoblari bulutda sinalmagan (tarmoq yopiq) - soxta API bilan.
+pytest 162/6 skip, smoke 203/203.

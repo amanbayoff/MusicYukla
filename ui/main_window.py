@@ -102,9 +102,15 @@ class MainWindow(QMainWindow):
                                                    QLineEdit.ActionPosition.LeadingPosition)
         self.btn_theme = button("", "Icon", tooltip=t("theme_toggle"))
         self.btn_theme.setIconSize(QSize(22, 22))
+        self.btn_report = button("  " + t("report_btn"), "Link", "report", t("report_title"))
+        self.btn_quit = button("", "Icon", "power", t("quit_app_tip"))
+        self.btn_quit.setAccessibleName(t("quit_app"))
+        self.btn_quit.setIconSize(QSize(20, 20))
         tl.addWidget(self.search, 1)
         tl.addStretch(1)
+        tl.addWidget(self.btn_report)
         tl.addWidget(self.btn_theme)
+        tl.addWidget(self.btn_quit)
         self.win_btns = WindowButtons(self)
         wb = QVBoxLayout()
         wb.setContentsMargins(8, 0, 0, 0)
@@ -164,6 +170,8 @@ class MainWindow(QMainWindow):
         self.search.returnPressed.connect(self._do_search)
         self.search_action.triggered.connect(self._do_search)
         self.btn_theme.clicked.connect(self.theme.toggle)
+        self.btn_report.clicked.connect(self.open_report)
+        self.btn_quit.clicked.connect(self.quit_app)
         self.theme.changed.connect(self._theme_changed)
         self.player.playing_changed.connect(self._playing_changed)
         # YouTube bo'limida video ovoz bilan o'ynasa - musiqa pauza; video to'xtasa/yopilsa - musiqa davom etadi
@@ -200,6 +208,9 @@ class MainWindow(QMainWindow):
             self.update_bar.app_update_clicked.connect(au.download)
             au.changed.connect(self._on_app_update)
             self._on_app_update()
+
+        from .background import BackgroundMode
+        self.bg = BackgroundMode(self)
 
         self._theme_changed()
         self.show_page(HOME)
@@ -297,9 +308,9 @@ class MainWindow(QMainWindow):
     def _media_key(self, name: str):
         {"toggle": self.player.toggle, "next": self.player.next, "prev": self.player.prev}[name]()
 
-    def _update_tray(self):
+    def _update_tray(self, force: bool = False):
         p = self.player
-        if p.current is None or getattr(self, "_closing", False):
+        if getattr(self, "_closing", False) or (p.current is None and not force and not self.bg.active):
             return
         from PySide6.QtWidgets import QMenu
         if self._tray_menu is None:
@@ -312,14 +323,18 @@ class MainWindow(QMainWindow):
             self._tray_prev = m.addAction(t("tray_prev"), p.prev)
             m.addSeparator()
             m.addAction(t("tray_open"), self.bring_to_front)
-            m.addAction(t("tray_quit"), self.close)
+            m.addAction(t("report_btn"), self.open_report)
+            m.addSeparator()
+            m.addAction(t("quit_app"), self.quit_app)
             self._tray_menu = m
-        title = f"{p.current.title} — {p.current.artist_text}".strip(" —")
-        self._tray_title.setText(title[:60])
+        title = f"{p.current.title} — {p.current.artist_text}".strip(" —") if p.current else ""
+        self._tray_title.setText(title[:60] or "YuklaPro")
         self._tray_toggle.setText(t("tray_pause") if p.is_playing else t("tray_play"))
+        self._tray_toggle.setEnabled(p.current is not None)
         self._tray_next.setEnabled(p.btn_next.isEnabled())
+        self._tray_prev.setEnabled(p.current is not None)
         n = self.notifier()
-        n.set_menu(self._tray_menu, "YuklaPro — " + title[:80])
+        n.set_menu(self._tray_menu, ("YuklaPro — " + title[:80]) if title else "YuklaPro")
 
     def download(self, tracks, name, zip_, numbering, force):
         if not tracks:
@@ -540,10 +555,13 @@ class MainWindow(QMainWindow):
         if not getattr(n, "_wired", False):
             n.clicked.connect(lambda: self.app_ctx.window.bring_to_front(DOWNLOADS)
                               if getattr(self.app_ctx, "window", None) is not None else self.bring_to_front(DOWNLOADS))
+            n.opened.connect(lambda: self.app_ctx.window.bring_to_front()
+                             if getattr(self.app_ctx, "window", None) is not None else self.bring_to_front())
             n._wired = True
         return n
 
     def bring_to_front(self, page=None):
+        self.bg.leave()
         if self.isMinimized():
             self.showNormal()
         self.show()
@@ -570,6 +588,8 @@ class MainWindow(QMainWindow):
             self._sync_frame()
 
     def showEvent(self, e):
+        if getattr(self, "bg", None) is not None:
+            self.bg.leave()     # oyna qayta ko'rindi (tray, ikkinchi nusxa...): fon rejimidan chiqish
         super().showEvent(e)
         if not getattr(self, "_rounded", False):
             self._rounded = True
@@ -643,7 +663,46 @@ class MainWindow(QMainWindow):
             self._force_close = True
             restart()  # navbatni saqlaydi, chalalarni to'xtatadi (bekor qilmaydi), keyin qayta ochadi
 
+    # ------------------------------------------------------------ fonda ishlash, chiqish, hisobot
+    def can_background(self) -> bool:
+        from .notifier import Notifier
+        return bool(self.settings.get("run_in_background")) and Notifier.available()
+
+    def go_background(self):
+        """Oyna yashiriladi, dastur trayda ishlaydi (musiqa va yuklashlar davom etadi), xotira tejaladi."""
+        self.hide()
+        self.bg.enter()
+        self._update_tray(force=True)
+        if not self.settings.get("bg_hint_shown"):
+            self.settings.set("bg_hint_shown", True)
+            self.notifier().notify("YuklaPro", t("bg_running"))
+
+    def quit_app(self):
+        """"Dasturdan chiqish": hammasi yopiladi, fonda hech narsa qolmaydi."""
+        if self.manager.active() and not ask(self, "YuklaPro", t("quit_q")):
+            return
+        self._force_close = True
+        self.close()
+        n = getattr(self.app_ctx, "notifier", None)
+        if n is not None:
+            n.hide()
+        from PySide6.QtWidgets import QApplication
+        QApplication.quit()
+
+    def open_report(self):
+        from .report_dialog import ReportDialog
+        if self.bg.active or not self.isVisible():
+            self.bring_to_front()
+        dlg = ReportDialog(self, self.settings, self.toast)
+        dlg.open()
+        self._report_dlg = dlg
+        return dlg
+
     def closeEvent(self, e):
+        if not getattr(self, "_force_close", False) and self.can_background():
+            e.ignore()
+            self.go_background()
+            return
         if self.manager.active() and not getattr(self, "_force_close", False):
             if not ask(self, "YuklaPro", t("quit_q")):
                 e.ignore()
@@ -655,4 +714,11 @@ class MainWindow(QMainWindow):
         self.youtube.shutdown()
         if self.mediakeys is not None:
             self.mediakeys.unregister()
+        self.bg.leave()
         super().closeEvent(e)
+        if not getattr(self, "_replaced", False):
+            n = getattr(self.app_ctx, "notifier", None)
+            if n is not None:
+                n.hide()
+            from PySide6.QtWidgets import QApplication
+            QTimer.singleShot(0, QApplication.quit)   # setQuitOnLastWindowClosed(False): o'zimiz chiqamiz

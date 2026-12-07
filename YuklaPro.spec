@@ -33,6 +33,9 @@ hiddenimports += collect_submodules("yt_dlp_ejs")
 hiddenimports += collect_submodules("ytmusicapi")
 hiddenimports += collect_submodules("mutagen")
 # yangilangan yt-dlp (zipapp) ishlatishi mumkin bo'lgan standart modullar
+# "Muammo haqida xabar" tokeni (relizda GitHub Actions yozadi, tools/make_report_token.py; gitignore'da)
+if os.path.isfile(os.path.join("app", "_report_token.py")):
+    hiddenimports += ["app._report_token"]
 hiddenimports += ["websockets.sync.client", "configparser"]  # "YouTube'ga kirish" (app/browser_login.py)
 hiddenimports += ["xml.etree.ElementTree", "http.cookiejar", "sqlite3", "ctypes.wintypes",
                   "hmac", "secrets", "uuid", "zlib", "lzma", "bz2", "getpass", "netrc", "shlex",

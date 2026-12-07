@@ -64,6 +64,15 @@ def main() -> int:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-features=HardwareMediaKeyHandling").strip()
     app = QApplication(sys.argv)
     app.setApplicationName("YuklaPro")
+    # oyna yopilsa dastur trayda qolishi mumkin (fonda ishlash); haqiqiy chiqish MainWindow.closeEvent/quit_app da
+    app.setQuitOnLastWindowClosed(False)
+    # bitta nusxa: fonda ishlayotgan bo'lsa, o'sha oyna ochiladi
+    from ui.single_instance import SingleInstance, notify_running, server_name
+    inst_name = server_name(os.environ.get("APPDATA", ""))
+    if not os.environ.get("YUKLAPRO_MULTI") and notify_running(inst_name):
+        return 0
+    instance = SingleInstance(inst_name)
+    instance.listen()
     app.setStyle("Fusion")
     app.setFont(app_font())
 
@@ -117,11 +126,15 @@ def main() -> int:
             else:
                 win.show()
             old._force_close = True
+            old._replaced = True               # til almashdi: oyna yangisiga almashtirilmoqda, dastur chiqmaydi
             old.player.stop()
             old.close()
             old.deleteLater()
         elif "--minimized" in sys.argv:  # Windows bilan birga ishga tushganda
-            win.showMinimized()
+            if win.can_background():
+                win.go_background()          # faqat tray belgisi (oyna yaratilmaydi - xotira tejaladi)
+            else:
+                win.showMinimized()
         else:
             win.show()
         if page is not None:
@@ -129,6 +142,10 @@ def main() -> int:
         ctx.window = win
         return win
 
+    # Windows o'chirilayotganda/tizimdan chiqilganda: fonga o'tmasdan yopiladi (aks holda o'chirish bekor bo'ladi)
+    app.commitDataRequest.connect(lambda _m: ctx.window is not None and setattr(ctx.window, "_force_close", True))
+    instance.show_requested.connect(lambda: ctx.window is not None and ctx.window.bring_to_front())
+    app.aboutToQuit.connect(instance.close)
     ctx.rebuild_window = lambda: QTimer.singleShot(0, lambda: build(SETTINGS))
     build()
 
@@ -139,6 +156,7 @@ def main() -> int:
     def restart():
         """Ilovani yangidan ochadi (yangilangan yt-dlp faqat ishga tushishda ulanadi)."""
         prog, args = restart_command(sys.argv, getattr(sys, "frozen", False), sys.executable)
+        instance.close()   # yangi jarayon "bitta nusxa" tekshiruvida bizni topmasin
         if ctx.app_update.staged:
             # yangi versiya tayyor: fayllar dastur yopilgach almashtiriladi va o'shanda qayta ochiladi
             ctx.relaunch_args = args
@@ -151,6 +169,8 @@ def main() -> int:
             ctx.window._force_close = True
             ctx.window.close()
             app.quit()
+        else:
+            instance.listen()
 
     ctx.restart = restart
 
@@ -180,6 +200,13 @@ def main() -> int:
         ctx.check_timer.setInterval(3600 * 1000)  # har soatda: 24 soat o'tganmi?
         ctx.check_timer.timeout.connect(auto_check)
         ctx.check_timer.start()
+
+        def flush_reports():
+            from app import report
+            if report.pending():
+                from ui.async_util import run_async
+                run_async(report.flush_outbox)
+        QTimer.singleShot(20000, flush_reports)   # internet yo'qligida saqlangan "Muammo haqida xabar"lar
     if getattr(sys, "frozen", False):  # oldingi yangilanishdan qolgan eski fayllar (eski jarayon yopilgach)
         QTimer.singleShot(5000, _cleanup_update)
     rc = app.exec()
@@ -269,6 +296,10 @@ def selftest(ytdlp_source: str) -> int:
             lines.append("yt-dlp-ejs: ok")
         except Exception:
             lines.append("yt-dlp-ejs: YO'Q")
+        from app import report
+        from ui import background, single_instance  # noqa: F401
+        # token bo'lmasa ham dastur ishlaydi (xabarlar navbatda turadi) - faqat qayd qilinadi
+        lines.append("hisobot tokeni: " + ("bor" if report.token() else "YO'Q (REPORTS_TOKEN secret qo'shilmagan)"))
         ff, deno = find_tool("ffmpeg"), find_tool("deno")
         lines.append(f"ffmpeg: {ff}")
         lines.append(f"deno: {deno}")

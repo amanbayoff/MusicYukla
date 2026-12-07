@@ -60,6 +60,11 @@ class ImageLoader(QObject):
         reply.finished.connect(lambda r=reply, u=url: self._done(r, u))
         return None
 
+    def trim(self):
+        """Fonda: xotiradagi rasmlar bo'shatiladi (disk keshi qoladi, kerak bo'lsa tez qayta o'qiladi)."""
+        self.cache.clear()
+        self.failed.clear()
+
     def _store(self, url, pm):
         self.cache[url] = pm
         while len(self.cache) > self.limit:

@@ -4,6 +4,29 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.6.0 — 2026-12-07
+
+### Yangi
+- **"Muammo haqida xabar" tugmasi** (yuqorida va tray menyusida). Nima ishlamay qolganini yozib yuborishingiz
+  yoki "error.log bilan yuborish" tugmasi bilan xatolar jurnalini ham qo'shishingiz mumkin. "Ism" maydoni
+  kompyuter nomi bilan to'ldirilgan bo'ladi, uni o'z ismingizga almashtirish mumkin. Jurnaldagi shaxsiy
+  ma'lumotlar (foydalanuvchi nomi, kukilar, tokenlar, e-pochta) yuborishdan oldin olib tashlanadi. Internet
+  bo'lmasa xabar saqlanadi va keyin o'zi yuboriladi. Xabarlar keyingi yangilanishlarda tuzatish uchun ishlatiladi.
+- **Dastur fonda ishlaydi.** Oynani yopsangiz, dastur soat yonidagi belgiga o'tadi: musiqa o'ynashda, yuklashlar
+  davom etadi. Belgini bossangiz oyna qaytadi. Fonda dastur kam xotira ishlatadi: YouTube bo'limi uxlatiladi,
+  rasmlar xotiradan bo'shatiladi, ustuvorlik pasaytiriladi; musiqa bir daqiqadan ko'p pauzada tursa, pleer ham
+  bo'shatiladi (▶ bosilsa o'sha joydan davom etadi). Windows bilan birga ishga tushganda faqat belgi chiqadi.
+- **"Dasturdan chiqish" tugmasi** (yuqori o'ngda ⏻ va tray menyusida): dasturni to'liq yopadi, fonda hech narsa
+  qolmaydi. Yuklashlar ketayotgan bo'lsa so'raydi; navbat saqlanadi va keyingi ochilishda davom etadi.
+- Fonda ishlashni **Sozlamalar → "Yopganda fonda ishlash"** orqali o'chirish mumkin. Shunda oynani yopish
+  dasturni avvalgidek to'liq yopadi.
+- **Top 100**: Bosh sahifada har bir davlat uchun 100 tagacha qo'shiq. Chartning o'zi qisqa bo'lsa, ommabop
+  "Top 100" playlistlari bilan to'ldiriladi.
+- **Trenddagi qo'shiqlar**: hozir trendda bo'lgan va yangi chiqqan qo'shiqlar, har bir davlat uchun 40 tagacha.
+
+### O'zgardi
+- Dastur fonda ishlayotganda uni qayta ochsangiz, ikkinchi nusxa ishga tushmaydi, mavjud oyna ochiladi.
+
 ## 1.5.1 — 2026-12-07
 
 ### Tuzatildi
