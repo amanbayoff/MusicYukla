@@ -133,3 +133,7 @@ Yopiq repo: https://github.com/amanbayoff/MusicYukla (private), `main` tarmog'i.
 "Yuklashlar" sahifasida yuklash papkasi ko'rsatiladi va "Papkani o'zgartirish…" tugmasi bor (sozlamalardagi bilan
 bir xil `download_dir`; ikkala sahifa bir-birini yangilaydi). smoke_ui ga 6 ta tekshiruv. Versiya 1.1.2.
 Testlar Linux'da (offscreen): pytest 69 o'tdi/4 skip, smoke_ui 88/88. Windows yig'ish/selftest/reliz hali qilinmagan.
+
+### 12 [~]
+`.github/workflows/release.yml`: GitHub Actions (windows-latest) - build.bat, selftest, Release (Setup, Portable,
+SHA256SUMS). Ishga tushirish: Actions -> Release -> Run workflow (faqat main'da) yoki `v<versiya>` tegi.
