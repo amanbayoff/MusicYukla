@@ -18,7 +18,8 @@ Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1
 - `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `youtube_page.py`, `notifier.py`...
 - `tests\` — pytest + `smoke_ui.py`; `tests\real\` — haqiqiy jarayon sinovlari.
 - `tools\fetch_ffmpeg.ps1` — shared ffmpeg yuklash. `MusicYukla.spec` — PyInstaller. `installer.iss` — Inno Setup.
-- `PROGRESS.md` — ish jurnali va holat.
+- `PROGRESS.md` — ish jurnali va holat. `CHANGELOG.md` — versiyalar tarixi (GitHub Release tavsifi shundan,
+  `tools\release_notes.py`; o'zgarsa `release-notes.yml` eski relizlarni ham yangilaydi).
 
 ## Yig'ish
 `build.bat`: venv + requirements -> `bin\` ga ffmpeg (shared) va deno -> PyInstaller (`dist\MusicYukla\` papka va
@@ -40,7 +41,8 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Interfeys matnlari faqat o'zbek va rus tilida, faqat `app\i18n.py` orqali. Dizayn: mavjud uslub, qorong'i/yorug' mavzu.
 - Har yangi funksiyaga test.
 - Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
-- Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) -> commit + `main` ga push. GitHub Actions "Release" o'zi
+- Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) va `CHANGELOG.md` ga foydalanuvchi tilida bo'lim yoz
+  (reliz tavsifi shundan olinadi; testda tekshiriladi) -> commit + `main` ga push. GitHub Actions "Release" o'zi
   ishga tushadi (APP_VERSION o'zgarsa), Windows serverda yig'adi, selftest qiladi va GitHub Release chiqaradi.
   Qo'lda: Actions -> Release -> Run workflow. Foydalanuvchi `main` ga to'g'ridan-to'g'ri push qilishga ruxsat bergan.
 

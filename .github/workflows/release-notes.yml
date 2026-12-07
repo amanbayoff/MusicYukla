@@ -1,0 +1,33 @@
+# CHANGELOG.md o'zgarsa - GitHub'dagi mavjud relizlarning tavsifi shu fayldan yangilanadi (Linux, bir necha soniya).
+name: Release notes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["CHANGELOG.md", "tools/release_notes.py"]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Relizlar tavsifini yangilash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          for ver in $(python3 tools/release_notes.py --versions); do
+            tag="v$ver"
+            if ! gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag: reliz yo'q, o'tkazildi"
+              continue
+            fi
+            python3 tools/release_notes.py "$ver" --out notes.md
+            gh release edit "$tag" --notes-file notes.md
+            echo "$tag: tavsif yangilandi"
+          done

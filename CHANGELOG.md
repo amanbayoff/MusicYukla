@@ -1,0 +1,49 @@
+# O'zgarishlar tarixi
+
+Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavsifi shu fayldan avtomatik olinadi
+(`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
+Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
+
+## 1.2.0 — 2026-12-07
+
+### Yangi
+- **Tezlik chegarasi** (Sozlamalar): yuklash paytida internet boshqa ishlarga ham yetishi uchun — 512 KB/s dan
+  10 MB/s gacha yoki cheklovsiz. Tezlik bir vaqtda ketayotgan yuklashlar orasida teng bo'linadi.
+- **Fayl allaqachon bo'lsa** (Sozlamalar): o'tkazib yuborish, ustiga yozish yoki yangi nom bilan saqlash
+  (`(2)`, `(3)`...). "Standart" avvalgidek: musiqa o'tkazib yuboriladi, video yangi nom bilan saqlanadi.
+- **Hammasi yuklangach** (Sozlamalar): kompyuterni uxlatish yoki o'chirish. Navbat tugagach 60 soniya ogohlantirish
+  chiqadi ("Hozir" / "Bekor qilish"). Tanlov bir martalik — dastur qayta ochilganda o'chadi. To'xtatilgan (⏸)
+  yuklashlar bo'lsa ishlamaydi.
+
+### Ma'lum cheklovlar
+- Kompyuterni uxlatish/o'chirish Windows'da qo'lda hali sinalmagan — birinchi marta ishlatishdan oldin ochiq
+  ishlaringizni saqlang.
+
+## 1.1.2 — 2026-12-07
+
+### Yangi
+- **"Yuklashlar" sahifasida yuklash papkasi** ko'rinadi va **"Papkani o'zgartirish…"** tugmasi bor (Sozlamalardagi
+  papka bilan bir xil, biri o'zgarsa ikkinchisi ham yangilanadi).
+
+### O'zgardi
+- Relizlar endi GitHub'ning o'zida yig'iladi va tekshiriladi (selftest).
+
+## 1.1.1 — 1.1.0 bilan birga (1.1.0 alohida chiqmagan)
+
+### Yangi (1.1.0)
+- **Navbat yo'qolmaydi:** dastur yopilsa, majburan o'chirilsa yoki kompyuter o'chsa, yuklashlar qolgan joyidan
+  davom etadi.
+- **⏸/▶** har bir yuklash uchun, "Hammasini to'xtatish / davom ettirish".
+- **"Internet kutilmoqda":** aloqa uzilsa xato bermaydi, qaytgach o'zi davom etadi (uyqu rejimidan keyin ham).
+- **Ovozni tenglash:** barcha audio bir xil balandlikda (-14 LUFS), bitreyt, teg va muqova saqlanadi.
+- **Windows bildirishnomasi:** partiya tugaganda ("Bojalar: 12 ta tayyor").
+- **Windows bilan birga ishga tushish** (ixtiyoriy).
+- yt-dlp har 24 soatda jim yangilanadi, YouTube o'zgarsa "Yangilash" taklif qilinadi.
+
+### Tuzatildi (1.1.1)
+- Brave/Chrome/Edge kukilari Windows'da shifrlangan va o'qilmaydi — endi **cookies.txt fayli** tanlanadi,
+  "Tekshirish" tugmasi va tushunarli xato xabari bor.
+
+### Ma'lum cheklovlar
+- Brave/Chrome/Edge'ni "Brauzer cookie'lari" da tanlash ishlamaydi — cookies.txt yoki Firefox ishlating.
+- Faqat o'zingiz huquqiga ega bo'lgan yoki shaxsiy foydalanishga ruxsat etilgan kontentni yuklang.

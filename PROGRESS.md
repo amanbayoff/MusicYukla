@@ -146,3 +146,8 @@ bo'lsa" (standart/o'tkazish/ustiga yozish/yangi nom; standart = eski xatti-harak
 (uxlatish/o'chirish, `app\power.py`; 60 s ogohlantirish + Bekor qilish; bir martalik, saqlanmaydi; ⏸ bo'lsa ishlamaydi).
 Release workflow: main ga APP_VERSION o'zgarishi tushsa o'zi reliz qiladi. Testlar (Linux offscreen): pytest 79/4 skip,
 smoke_ui 99/99. Haqiqiy uxlatish/o'chirish faqat soxta runner bilan sinalgan (Windows'da qo'lda tekshirilmagan).
+
+### 14 [x]
+`CHANGELOG.md` + `tools/release_notes.py`: Release tavsifi changelog'dan (yuklab olish yo'riqnomasi + versiya
+bo'limi). `release-notes.yml`: CHANGELOG o'zgarsa mavjud relizlar tavsifi yangilanadi. Test: joriy versiya uchun
+CHANGELOG bo'limi bo'lishi shart. pytest 82/4 skip.
