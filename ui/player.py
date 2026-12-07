@@ -5,6 +5,7 @@ import os
 
 from PySide6.QtCore import QRectF, QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QPainter
+from shiboken6 import isValid
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
 from app.errors import friendly
@@ -156,14 +157,15 @@ class MiniPlayer(QFrame):
                   on_error=lambda e, r=req: self._stream_failed(r, e))
 
     def _got_stream(self, req, info):
-        if req != self._req or not info.get("url"):
+        if not isValid(self) or req != self._req or not info.get("url"):
             return
         self.sub.setText(self.current.artist_text if self.current else "")
         self.player.setSource(QUrl(info["url"]))
         self.player.play()
 
     def _stream_failed(self, req, err):
-        if req != self._req:
+        # oyna qayta qurilgan (til/mavzu) - eski pleer o'chirilgan, kechikkan javob e'tiborsiz
+        if not isValid(self) or req != self._req:
             return
         self._fallback_busy = False
         self.sub.setText(t("player_err", e=friendly(err)))
@@ -191,7 +193,7 @@ class MiniPlayer(QFrame):
             return fetch_audio(vid, folder)[0]
 
         def done(path, r=req):
-            if r != self._req:
+            if not isValid(self) or r != self._req:
                 return
             self._fallback_busy = False
             self.sub.setText(self.current.artist_text if self.current else "")

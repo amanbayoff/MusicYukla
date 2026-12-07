@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime
 import os
 
+from shiboken6 import isValid
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QMenu, QSlider, QStackedLayout,
@@ -291,7 +292,7 @@ class VideoPlayer(QFrame):
         self.msg.raise_()
 
     def _got(self, req, info):
-        if req != self._req:
+        if not isValid(self) or req != self._req:
             return
         self.info_loaded.emit(info)
         if not info.get("url"):
@@ -303,7 +304,7 @@ class VideoPlayer(QFrame):
         self.player.play()
 
     def _err(self, req, e):
-        if req == self._req:
+        if isValid(self) and req == self._req:
             self._fallback_busy = False
             self._show_msg(t("video_err", e=friendly(e)))
             if needs_login(e) and hasattr(self.ctx, "offer_login"):
@@ -323,7 +324,7 @@ class VideoPlayer(QFrame):
         return True
 
     def _play_file(self, req, path):
-        if req != self._req:
+        if not isValid(self) or req != self._req:
             return
         self._fallback_busy = False
         self.stack.setCurrentWidget(self.surface)

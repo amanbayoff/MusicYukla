@@ -309,3 +309,129 @@ def test_fetch_info_falls_back_to_old_repo_name(monkeypatch):
     assert len(urls) == 2 and "MusicYukla" in info["_releases"]
     plan = su.make_plan(info, None)
     assert plan.url == "https://github.com/amanbayoff/MusicYukla/releases/download/v9.9.9/S.exe"
+
+
+# ---------------------------------------------------------------- 20-band: yordamchi (1.4.0 da yangilanish qo'llanmasdi)
+def test_finish_uses_helper_on_windows(tmp_path, monkeypatch):
+    """Windows'da fayllarni o'zimiz almashtirmaymiz (base_library.zip band - WinError 32): yordamchi ishga tushadi."""
+    old_root = _build(tmp_path, "inst", OLD, "9.0.0")
+    info, files = _release(tmp_path, old_root)
+    sdir = su.stage(su.make_plan(info, old_root, can_write=True), old_root, get=_fake_get(files))
+    calls = []
+    monkeypatch.setattr(su, "spawn_helper", lambda s, e, a: calls.append((s, e, a)))
+    exe = os.path.join(old_root, "YuklaPro.exe")
+    assert su.finish(sdir, exe, ["--resume"], use_helper=True) == "helper"
+    assert calls == [(sdir, exe, ["--resume"])]
+    assert _read(old_root, "YuklaPro.exe") == OLD["YuklaPro.exe"]  # jarayon o'zi tegmaydi
+
+
+def test_finish_falls_back_when_helper_fails(tmp_path, monkeypatch):
+    import subprocess
+    old_root = _build(tmp_path, "inst", OLD, "9.0.0")
+    info, files = _release(tmp_path, old_root)
+    sdir = su.stage(su.make_plan(info, old_root, can_write=True), old_root, get=_fake_get(files))
+
+    def boom(*a):
+        raise OSError("powershell yo'q")
+    monkeypatch.setattr(su, "spawn_helper", boom)
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: None)
+    res = su.finish(sdir, os.path.join(old_root, "YuklaPro.exe"), ["--resume"], use_helper=True)
+    assert res.startswith("helper: OSError")
+    assert _read(old_root, "YuklaPro.exe") == NEW["YuklaPro.exe"]  # o'zimiz qo'lladik
+
+
+def test_helper_script_content(tmp_path):
+    old_root = _build(tmp_path, "inst", OLD, "9.0.0")
+    info, files = _release(tmp_path, old_root)
+    sdir = su.stage(su.make_plan(info, old_root, can_write=True), old_root, get=_fake_get(files))
+    started = []
+    exe = os.path.join(old_root, "YuklaPro.exe")
+    script = su.spawn_helper(sdir, exe, ["--resume"], pid=4242, popen=lambda args, **kw: started.append((args, kw)))
+    raw = open(script, "rb").read()
+    assert raw.startswith(b"\xef\xbb\xbf") and b"\r\n" in raw  # BOM: PowerShell 5.1 kirill yo'llarni to'g'ri o'qiydi
+    text = raw.decode("utf-8-sig")
+    assert "Wait-Process -Id 4242" in text
+    for rel in ("YuklaPro.exe", "manifest.json"):
+        assert su._ps(os.path.join(old_root, *rel.split("/"))) in text
+    assert su._ps(os.path.join(old_root, "_internal", "old_only.pyd")) in text  # o'chiriladigan
+    assert "-ArgumentList '--resume'" in text and "Start-Process -FilePath " + su._ps(exe) in text
+    args, kw = started[0]
+    assert args[-2:] == ["-File", script] and "-ExecutionPolicy" in args
+    s2 = su.helper_script(1, [], [], sdir, "C:\\Program Files\\Y\\Y.exe", ["--x", "a b"], "log")
+    assert "-ArgumentList '--x \"a b\"'" in s2
+    assert "Start-Process" not in su.helper_script(1, [], [], sdir, "x.exe", None, "log")
+    assert su._ps("C:\\Users\\O'g'il\\x") == "'C:\\Users\\O''g''il\\x'"
+
+
+def _wait(cond, timeout=60):
+    end = time.time() + timeout
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.25)
+    return False
+
+
+@pytest.mark.skipif(os.name != "nt", reason="faqat Windows (haqiqiy PowerShell va fayl qulfi)")
+def test_helper_real_windows(tmp_path):
+    """Haqiqiy holat: "dastur" fayllardan birini ochiq ushlab turibdi (Python base_library.zip kabi).
+    Yordamchi u yopilishini kutadi, fayllarni almashtiradi va dasturni qayta ochadi."""
+    import subprocess
+    old_root = _build(tmp_path, "inst", OLD, "9.0.0")
+    info, files = _release(tmp_path, old_root)
+    sdir = su.stage(su.make_plan(info, old_root, can_write=True), old_root, get=_fake_get(files))
+    locked = os.path.join(old_root, "_internal", "old_only.pyd")
+    ready = str(tmp_path / "ready")
+    holder = subprocess.Popen([sys.executable, "-c",
+                               "import sys,time; f=open(sys.argv[1],'rb'); open(sys.argv[2],'w').close(); time.sleep(4)",
+                               locked, ready])
+    assert _wait(lambda: os.path.exists(ready), 20)
+    try:
+        os.replace(locked, locked + ".x")  # 1.4.0 dagi xato: ochiq fayl qayta nomlanmaydi
+        raise AssertionError("fayl qulflanmagan - sinov ma'nosiz")
+    except PermissionError:
+        pass
+    marker = str(tmp_path / "relaunched")
+    su.spawn_helper(sdir, sys.executable, ["-c", f"open(r'{marker}','w').write('ok')"], pid=holder.pid)
+    holder.wait()
+    assert _wait(lambda: os.path.exists(marker)), "dastur qayta ochilmadi"
+    for rel, data in NEW.items():
+        assert _read(old_root, rel) == data
+    assert not os.path.exists(locked)
+    assert su.load_manifest(old_root)["version"] == "9.1.0"
+    assert not os.path.exists(sdir)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="faqat Windows")
+def test_helper_rolls_back_windows(tmp_path):
+    """Yangi fayl joyiga qo'yib bo'lmasa (manba yo'q) - hammasi eski holatiga qaytadi, dastur baribir ochiladi."""
+    old_root = _build(tmp_path, "inst", OLD, "9.0.0")
+    info, files = _release(tmp_path, old_root)
+    sdir = su.stage(su.make_plan(info, old_root, can_write=True), old_root, get=_fake_get(files))
+    os.remove(os.path.join(sdir, "files", "manifest.json"))  # oxirgi ko'chirish xato beradi
+    marker = str(tmp_path / "relaunched")
+    su.spawn_helper(sdir, sys.executable, ["-c", f"open(r'{marker}','w').write('ok')"], pid=999999)
+    assert _wait(lambda: os.path.exists(marker), 90), "dastur qayta ochilmadi"
+    for rel, data in OLD.items():
+        assert _read(old_root, rel) == data
+    assert su.load_manifest(old_root)["version"] == "9.0.0"
+    log = os.path.join(os.environ["APPDATA"], "YuklaPro", "error.log")
+    assert "Yangilanish qo'llanmadi" in open(log, encoding="utf-8-sig").read()
+
+
+def test_no_patch_for_old_in_process_updaters(tmp_path):
+    """1.4.2 gacha versiyalar patch'ni qo'llay olmaydi: ularga faqat to'liq installer (patch yo'q -> plan "full")."""
+    old_root = _build(tmp_path, "inst", OLD, "1.4.2")
+    new_root = _build(tmp_path, "dist", NEW, "9.1.0")
+    dist = os.path.dirname(new_root)
+    with open(os.path.join(dist, "YuklaPro-Setup-9.1.0.exe"), "wb") as f:
+        f.write(b"S" * 200_000)
+    olddir = tmp_path / "old"
+    olddir.mkdir()
+    for v in ("1.4.2", "1.4.3"):
+        man = su.load_manifest(old_root)
+        man["version"] = v
+        (olddir / f"v{v}.json").write_text(json.dumps(man), encoding="utf-8")
+    info = make_update.release(dist, "9.1.0", str(olddir))
+    assert set(info["patches"]) == {"1.4.3"}
+    assert su.make_plan(info, old_root, can_write=True).mode == "full"

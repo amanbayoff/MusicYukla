@@ -862,6 +862,21 @@ _vp._on_error(_QMP.Error.ResourceError, "media")
 check(_vp.msg.text() == t("video_loading") and _vp.stack.currentWidget() is _vp.msg,
       "Video pleer: zaxira yuklanayotganda 'Не удалось открыть видео' chiqmaydi")
 _vp.stop()
+# oyna qayta qurilib, eski pleer o'chirilgandan keyin kechikkan javob kelsa - xato bo'lmasin (1.4.0 error.log)
+_jobs.clear()
+_mp2 = _plm.MiniPlayer(ctx.settings)
+_mp2.play_track(_Tr("zzzzzzzzzzz", "O'chadigan", ["A"]))
+_mp2._on_status(_QMP.MediaStatus.InvalidMedia)
+import shiboken6 as _sb  # noqa: E402
+_sb.delete(_mp2)
+try:
+    _jobs[-1][0]("/yoq/fayl.m4a")
+    _jobs[-2][1](RuntimeError("x"))
+    _ok_del = True
+except RuntimeError as _e:
+    _ok_del = False
+    print("   ", _e)
+check(_ok_del, "Mini-pleer: o'chirilgan pleerga kechikkan javob xato bermaydi")
 _plm.run_async, _ypm.run_async = _ra
 
 # ---------------- O'z ramkamiz (Windows tizim sarlavhasi yo'q)

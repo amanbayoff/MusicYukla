@@ -20,6 +20,9 @@ from app.selfupdate import (MANIFEST, build_manifest, make_patch, sha256_file,  
                             ver_tuple, write_manifest)
 
 APP = "YuklaPro"
+# Bundan eski versiyalar patch'ni dastur ichida, o'zi ishlab turganda qo'llaydi va bu Windows'da ishlamaydi
+# (band base_library.zip - WinError 32). Ularga patch berilmaydi: to'liq installer yuklanadi, u dastur yopilgach ishlaydi.
+MIN_PATCH_FROM = "1.4.3"
 
 
 def _asset(path: str) -> dict:
@@ -50,6 +53,9 @@ def release(dist: str, version: str, old_dir: str | None, max_old: int = 5) -> d
     olds.sort(key=lambda o: ver_tuple(o["version"]), reverse=True)
     exes = {p for p in actual["files"] if "/" not in p and p.lower().endswith(".exe")}
     for old in olds[:max_old]:
+        if ver_tuple(old["version"]) < ver_tuple(MIN_PATCH_FROM):
+            print(f"patch {old['version']} -> {version}: eski yangilagich, faqat to'liq installer")
+            continue
         if not exes <= set(old["files"]):
             # dastur nomi o'zgargan (masalan MusicYukla -> YuklaPro): yorliqlar va ro'yxatni faqat installer yangilaydi
             print(f"patch {old['version']} -> {version}: exe nomi boshqa, faqat to'liq installer")

@@ -196,7 +196,7 @@ def finish_update(staged: str, relaunch_args, exit_=os._exit):
     from app.paths import data_dir
     log = os.path.join(data_dir(), "error.log")
     res = selfupdate.finish(staged, sys.executable, relaunch_args)
-    if res not in ("ok", "installer"):
+    if res not in ("ok", "helper", "installer"):
         try:
             with open(log, "a", encoding="utf-8") as f:
                 f.write(f"Yangilanish qo'llanmadi: {res}\n")

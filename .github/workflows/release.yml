@@ -59,6 +59,14 @@ jobs:
           "ver=$ver" >> $env:GITHUB_OUTPUT
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
+      - name: Yangilanish sinovi (Windows, haqiqiy PowerShell)
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pip install -r requirements.txt pytest
+          python -m pytest tests/test_selfupdate.py -q -rs
+
       - name: Inno Setup
         if: steps.ver.outputs.skip != 'true'
         shell: pwsh

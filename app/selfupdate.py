@@ -6,8 +6,9 @@ Har relizda `update.json` (yangi manifest + patch'lar ro'yxati) va `YuklaPro-pat
 
 Yangilash: patch yuklanadi -> xeshlar tekshiriladi -> %LOCALAPPDATA%\\YuklaPro\\update\\ ga ochiladi
 (stage) -> dastur yopilayotganda (Python import qilmaydigan oxirgi bosqich) fayllar almashtiriladi:
-eski fayl `.old-update` ga qayta nomlanadi (Windows'da ishlab turgan exe/DLL ham qayta nomlanadi),
-yangisi o'rniga qo'yiladi; xato bo'lsa hammasi orqaga qaytariladi. Eski fayllar keyingi ochilishda o'chadi.
+eski fayl `.old-update` ga qayta nomlanadi, yangisi o'rniga qo'yiladi; xato bo'lsa hammasi orqaga qaytariladi.
+Windows'da buni dastur to'liq yopilgach PowerShell yordamchisi qiladi (ishlab turgan Python base_library.zip ni
+band qilib turadi - 1.4.0 da shu sababli yangilanish qo'llanmasdi). Eski fayllar keyingi ochilishda o'chadi.
 Patch bo'lmasa (yoki papkaga yozib bo'lmasa) - to'liq installer; portable - yangi Portable.exe.
 """
 from __future__ import annotations
@@ -370,14 +371,150 @@ def cleanup(root: str | None, exe: str | None = None) -> None:
                 shutil.rmtree(os.path.join(udir, name), ignore_errors=True)
 
 
-def finish(sdir: str, exe: str, relaunch_args: list[str] | None) -> str:
+# ------------------------------------------------------------------ yordamchi (Windows)
+# Ishlab turgan jarayon o'z fayllarining hammasini almashtira olmaydi: Windows'da exe/DLL ni qayta nomlash mumkin,
+# lekin Python ochiq ushlab turgan `_internal\base_library.zip` ni emas (WinError 32). Shuning uchun fayllarni
+# dastur to'liq yopilgach alohida PowerShell jarayoni almashtiradi, xatoda orqaga qaytaradi va dasturni qayta ochadi.
+HELPER = "apply-update.ps1"
+_CREATE_NO_WINDOW = 0x08000000
+_CREATE_NEW_PROCESS_GROUP = 0x00000200
+
+
+def _ps(s: str) -> str:
+    """PowerShell bitta qo'shtirnoqli satr."""
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def helper_moves(sdir: str, data: dict, exe: str) -> tuple[list[tuple[str, str]], list[str]]:
+    """(yangi fayl -> joyi) ro'yxati va o'chiriladigan fayllar."""
+    if data["mode"] == "portable":
+        return [(data["file"], exe)], []
+    root, files_dir = data["root"], os.path.join(sdir, "files")
+    for rel in list(data.get("files") or []) + list(data.get("remove") or []):
+        if not _safe_rel(rel):
+            raise RuntimeError(f"noto'g'ri yo'l: {rel}")
+    moves = [(os.path.join(files_dir, *rel.split("/")), os.path.join(root, *rel.split("/")))
+             for rel in data.get("files") or []]
+    removes = [os.path.join(root, *rel.split("/")) for rel in data.get("remove") or []]
+    return moves, removes
+
+
+def helper_script(pid: int, moves, removes, sdir: str, exe: str, relaunch_args, log: str) -> str:
+    """Dastur (pid) yopilishini kutadi -> eski fayllar .old-update ga, yangilari o'rniga (band bo'lsa ~20 s qayta
+    urinadi) -> xatoda hammasi orqaga -> natija jurnalga -> dastur qayta ochiladi."""
+    mv = ",\n".join(f"  @({_ps(a)}, {_ps(b)})" for a, b in moves)
+    rm = ",\n".join(f"  {_ps(x)}" for x in removes)
+    from subprocess import list2cmdline
+    start = ""
+    if relaunch_args is not None:
+        start = f"Start-Process -FilePath {_ps(exe)}"
+        if os.path.dirname(exe):
+            start += f" -WorkingDirectory {_ps(os.path.dirname(exe))}"
+        if relaunch_args:
+            # Start-Process argumentlarni qo'shtirnoqsiz qo'shadi: bo'sh joyli argumentlar uchun bitta tayyor satr
+            start += f" -ArgumentList {_ps(list2cmdline(list(relaunch_args)))}"
+    return f"""# YuklaPro yangilanishi: dastur yopilgach fayllarni almashtiradi (avtomatik yaratilgan)
+$ErrorActionPreference = 'Stop'
+$log = {_ps(log)}
+$suffix = {_ps(OLD_SUFFIX)}
+function Write-Log($m) {{
+  try {{ New-Item -ItemType Directory -Force -Path (Split-Path -Parent $log) | Out-Null }} catch {{ }}
+  try {{ Add-Content -LiteralPath $log -Value ((Get-Date -Format s) + ' ' + $m) -Encoding UTF8 }} catch {{ }}
+}}
+function Retry([scriptblock]$Do) {{
+  for ($i = 1; ; $i++) {{
+    try {{ & $Do; return }} catch {{ if ($i -ge 40) {{ throw }}; Start-Sleep -Milliseconds 500 }}
+  }}
+}}
+try {{ Wait-Process -Id {int(pid)} -Timeout 60 -ErrorAction Stop }} catch {{ }}
+Start-Sleep -Milliseconds 300
+$moves = @(
+{mv}
+)
+$removes = @(
+{rm}
+)
+$moved = New-Object System.Collections.ArrayList
+$placed = New-Object System.Collections.ArrayList
+$ok = $true
+try {{
+  foreach ($m in $moves) {{
+    $src = $m[0]; $dst = $m[1]; $old = $dst + $suffix
+    if (Test-Path -LiteralPath $dst) {{
+      if (Test-Path -LiteralPath $old) {{ Retry {{ Remove-Item -LiteralPath $old -Force }} }}
+      Retry {{ Move-Item -LiteralPath $dst -Destination $old -Force }}
+      [void]$moved.Add($dst)
+    }}
+    $dir = Split-Path -Parent $dst
+    if (-not (Test-Path -LiteralPath $dir)) {{ New-Item -ItemType Directory -Force -Path $dir | Out-Null }}
+    Retry {{ Move-Item -LiteralPath $src -Destination $dst -Force }}
+    [void]$placed.Add($dst)
+  }}
+  foreach ($dst in $removes) {{
+    if (Test-Path -LiteralPath $dst -PathType Leaf) {{
+      $old = $dst + $suffix
+      if (Test-Path -LiteralPath $old) {{ Retry {{ Remove-Item -LiteralPath $old -Force }} }}
+      Retry {{ Move-Item -LiteralPath $dst -Destination $old -Force }}
+      [void]$moved.Add($dst)
+    }}
+  }}
+}} catch {{
+  $ok = $false
+  Write-Log ("Yangilanish qo'llanmadi: " + $_.Exception.Message)
+  for ($i = $placed.Count - 1; $i -ge 0; $i--) {{
+    try {{ Remove-Item -LiteralPath $placed[$i] -Force }} catch {{ }}
+  }}
+  for ($i = $moved.Count - 1; $i -ge 0; $i--) {{
+    try {{ Move-Item -LiteralPath ($moved[$i] + $suffix) -Destination $moved[$i] -Force }} catch {{ }}
+  }}
+}}
+if ($ok) {{
+  try {{ Remove-Item -LiteralPath {_ps(sdir)} -Recurse -Force }} catch {{ }}
+}}
+{start}
+"""
+
+
+def spawn_helper(sdir: str, exe: str, relaunch_args, pid: int | None = None, popen=None) -> str:
+    """Yordamchini yozadi va ishga tushiradi (dastur undan keyin darhol chiqishi kerak). Qaytaradi: skript yo'li."""
+    import subprocess
+    data = load_staged(sdir)
+    moves, removes = helper_moves(sdir, data, exe)
+    appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
+    log = os.path.join(appdata, APP_NAME, "error.log")
+    script = os.path.join(os.path.dirname(sdir), HELPER)
+    text = helper_script(os.getpid() if pid is None else pid, moves, removes, sdir, exe, relaunch_args, log)
+    with open(script, "w", encoding="utf-8-sig", newline="\r\n") as f:  # BOM: PowerShell 5.1 kirill/yo'llar uchun
+        f.write(text)
+    windir = os.environ.get("SystemRoot") or r"C:\Windows"
+    ps = os.path.join(windir, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    if not os.path.isfile(ps):
+        ps = "powershell.exe"
+    (popen or subprocess.Popen)(
+        [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+         "-File", script],
+        close_fds=True, creationflags=_CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP,
+        cwd=os.path.dirname(sdir))
+    return script
+
+
+def finish(sdir: str, exe: str, relaunch_args: list[str] | None, use_helper: bool | None = None) -> str:
     """Dastur yopilayotganda (oxirgi qadam) tayyor yangilanishni qo'llaydi va kerak bo'lsa qayta ochadi.
-    relaunch_args=None - qayta ochilmaydi. Qaytaradi: "ok" | "installer" | xato matni.
+    relaunch_args=None - qayta ochilmaydi. Qaytaradi: "ok" | "helper" | "installer" | xato matni.
+    Windows'da delta/portable fayllarni yordamchi jarayon (dastur yopilgach) almashtiradi.
     Bu yerdan keyin Python modul import qilmasligi kerak: exe almashgan, ichidagi arxiv boshqa."""
     import subprocess
+    if use_helper is None:
+        use_helper = os.name == "nt"
     result = "ok"
     try:
         data = load_staged(sdir)
+        if use_helper and data["mode"] in ("delta", "portable"):
+            try:
+                spawn_helper(sdir, exe, relaunch_args)
+                return "helper"
+            except Exception as e:  # noqa: BLE001 - yordamchi ishga tushmasa: o'zimiz urinib ko'ramiz
+                result = f"helper: {type(e).__name__}: {e}"
         if data["mode"] == "delta":
             apply_delta(sdir, data["root"])
         elif data["mode"] == "portable":
