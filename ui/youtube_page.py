@@ -272,6 +272,7 @@ class VideoPlayer(QFrame):
 
     def load(self, url: str):
         self._url = url
+        self._autoplay = True   # sahifadan chiqilsa (pause) o'chadi: kechikkan yuklash fonda o'ynamasin
         self._fallback = False
         self._fallback_busy = False
         self._req += 1
@@ -301,7 +302,8 @@ class VideoPlayer(QFrame):
         self.stack.setCurrentWidget(self.surface)
         self.msg.lower()
         self.player.setSource(QUrl(info["url"]))
-        self.player.play()
+        if getattr(self, "_autoplay", True):
+            self.player.play()
 
     def _err(self, req, e):
         if isValid(self) and req == self._req:
@@ -330,7 +332,8 @@ class VideoPlayer(QFrame):
         self.stack.setCurrentWidget(self.surface)
         self.msg.lower()
         self.player.setSource(QUrl.fromLocalFile(path))
-        self.player.play()
+        if getattr(self, "_autoplay", True):
+            self.player.play()
 
     def toggle(self):
         if not self.player:
@@ -338,9 +341,11 @@ class VideoPlayer(QFrame):
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
         else:
+            self._autoplay = True
             self.player.play()
 
     def pause(self):
+        self._autoplay = False
         if self.player and self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
 

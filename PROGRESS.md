@@ -218,3 +218,8 @@ cookies nusxalari qoladi; yuklash ketayotganda `work` ham), `partial` (navbatdag
 o'zimizniki emas; Windows'da avval qayta nomlanadi, band bo'lsa tegilmaydi). UI: har qatorda nom, papka havolasi,
 hajm, "O'chirish"; jami, "Qayta hisoblash", "Hammasini tozalash"; hisoblash/o'chirish fonda.
 pytest 131/6 skip (Linux), smoke 143/143. Windows'da (_MEI qulfi, Explorer havolasi) qo'lda sinalmagan.
+
+### 22 [x]
+1.4.4 ga qo'shildi. Video pleer: sahifadan chiqishda `pause()` faqat PlayingState'da ishlardi; `stream_video` yoki
+zaxira `fetch_preview` kechikib kelsa `play()` ko'rinmaydigan sahifada chaqirilardi. `VideoPlayer._autoplay`:
+`load`/`toggle` da yoqiladi, `pause` da o'chadi; `_got`/`_play_file` faqat yoqiq bo'lsa o'ynaydi. smoke 147/147.

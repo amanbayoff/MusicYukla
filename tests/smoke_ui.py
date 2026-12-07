@@ -862,6 +862,30 @@ _vp._on_error(_QMP.Error.ResourceError, "media")
 check(_vp.msg.text() == t("video_loading") and _vp.stack.currentWidget() is _vp.msg,
       "Video pleer: zaxira yuklanayotganda 'Не удалось открыть видео' chiqmaydi")
 _vp.stop()
+# video yuklanayotganda orqaga qaytildi: yuklash tugagach fonda o'ynamasligi kerak (asosiy va zaxira yo'l)
+_plays = []
+_orig_play = _vp.player.play
+_vp.player.play = lambda: _plays.append(1)
+for _path in ("stream", "fallback"):
+    _jobs.clear()
+    _plays.clear()
+    win._set_page(WATCH)
+    _vp.load("https://www.youtube.com/watch?v=abcdefghijk")
+    win.go_back()
+    if _path == "stream":
+        _jobs[-1][0]({"url": "http://127.0.0.1:9/x.mp4"})
+    else:
+        _jobs[-1][0]({"url": ""})               # oqim yo'q -> zaxira (fayl yuklash)
+        _jobs[-1][0]("/yoq/video.mp4")
+    check(not _plays, f"Video pleer: sahifadan chiqilgach yuklangan video fonda o'ynamaydi ({_path})")
+_vp.toggle()
+check(_plays == [1], "Video pleer: qaytib ▶ bosilsa o'ynaydi")
+_plays.clear()
+_vp.load("https://www.youtube.com/watch?v=abcdefghijk")
+_jobs[-1][0]({"url": "http://127.0.0.1:9/x.mp4"})
+check(_plays == [1], "Video pleer: sahifada turganda video o'zi boshlanadi")
+_vp.player.play = _orig_play
+_vp.stop()
 # oyna qayta qurilib, eski pleer o'chirilgandan keyin kechikkan javob kelsa - xato bo'lmasin (1.4.0 error.log)
 _jobs.clear()
 _mp2 = _plm.MiniPlayer(ctx.settings)

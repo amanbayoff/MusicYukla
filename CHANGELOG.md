@@ -14,6 +14,11 @@ Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'z
   ~400 MB lik papkalar. Yuklangan musiqa va videolar, sozlamalar, tarix, YouTube'ga kirish va navbatdagi
   chala yuklashlar o'chirilmaydi.
 
+### Tuzatildi
+- **Video fonda o'zi o'ynab qolardi**: video hali yuklanayotganda orqaga qaytilsa yoki boshqa sahifaga o'tilsa,
+  yuklash tugagach u ko'rinmaydigan joyda o'ynab ketardi (ovozi eshitilardi, lekin pleer ko'rinmasdi). Endi video
+  faqat tayyorlab qo'yiladi; sahifaga qaytib ▶ bosilsa davom etadi. Pastdagi pleerda musiqa yoqilganda ham shunday.
+
 ## 1.4.3 — 2026-12-07
 
 ### Tuzatildi
