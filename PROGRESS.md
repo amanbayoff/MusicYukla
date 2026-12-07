@@ -249,3 +249,20 @@ Positioning DLL, qtwebengine_locales) kiradi, QtMultimedia chiqarildi. selftest:
 video brauzerda ijro). windows-tests.yml: build+selftest+test_web (relizsiz). pytest/smoke: lokal soxta sahifa.
 Haqiqiy youtube.com (Google kirishi, reklama, musiqa yashirin sahifada) bulutda sinalmagan.
 
+### 25 [x]
+1.5.1. Musiqa+YouTube: `recentlyAudibleChanged` o'rniga `BrowserPage.video_playing` (1 s JS so'rovi: faqat
+/watch, /shorts.. dagi ovozli video; o'chishi 2 javob bilan). MainWindow `_music_held`: video boshlansa pleer
+pauza, to'xtasa - faqat biz to'xtatgan bo'lsa davom; pleerdagi ▶ (`user_play`) videoni to'xtatadi.
+WebAudio: sahifa `setVisible(True)`, manbalar music.youtube.com -> youtube.com (2-urinishdan), nazoratchi
+`check()` (o'zi pauza -> play 2 s; qotish 8 s / boshlanmasa 20 s -> o'sha joydan qayta ochish, 3 urinish, keyin
+failed -> pleer keyingisiga o'tadi; sahifa ochilmasa 4 s da qayta, 3 daqiqagacha "Internet kutilmoqda"),
+`preload()` (ikkinchi sahifa, ovozsiz/pauza, `load` da almashtiriladi), sabablar error.log ga. Profil:
+`yp_guard` skripti (ApplicationWorld) - reklama CSS, reklama videosi ovozsiz + oxiriga, skip; SponsorBlock
+qismlari `window.__ypSeg` (`app\sponsorblock.py`, sha256 prefiks API, kesh); so'rov filtri (`is_ad_request`).
+Kirish: `browser_login.read_netscape` -> `web.set_login_file/sync_login` (fayl o'zgarganda qo'yiladi, marker
+web\login_sync.txt; chiqilsa deleteAllCookies), `Page.acceptNavigationRequest` Google kirishini to'xtatadi ->
+Sozlamalardagi kirish. `ui\mediakeys.py` (RegisterHotKey + QShortcut; main.py: Chromium
+HardwareMediaKeyHandling o'chiq), tray menyu (`Notifier.set_menu`), `last_track` sozlamasi, "Xatolar jurnali".
+pytest 144/6 skip, smoke 179/179. Haqiqiy youtube.com/music.youtube.com, reklama, Google kirish, media
+tugmalar va tray Windows'da qo'lda tekshirilmagan (bulutda tarmoq yopiq).
+

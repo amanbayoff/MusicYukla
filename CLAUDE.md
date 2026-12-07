@@ -5,7 +5,7 @@ Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. "YouTube" bo'limi va musiqa
 pleeri - ichki brauzer (Qt WebEngine, `ui\web.py`). yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.5.0).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.5.1).
 
 ## Papkalar va asosiy fayllar
 - `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
@@ -16,10 +16,11 @@ Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1
 - `app\power.py` — hammasi yuklangach uxlatish/o'chirish.
 - `app\selfupdate.py` — dastur ichidagi delta yangilanish (manifest.json, patch, fayllarni almashtirish);
   `ui\app_update.py` holati, `tools\make_update.py` relizda update.json va patch'larni yasaydi.
-- `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
+- `app\sponsorblock.py` (SponsorBlock API), `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
   `autostart.py` (HKCU Run), `i18n.py` (barcha matnlar uz/ru), `models.py`, `textutil.py`, `paths.py`.
 - `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `web.py` (ichki brauzer: `BrowserPage`,
-  musiqa pleeri dvigateli `WebAudio`), `player.py`, `notifier.py`...
+  musiqa pleeri dvigateli `WebAudio` + nazoratchi, reklama bloklash/SponsorBlock skripti, kirish kukilari),
+  `player.py`, `mediakeys.py` (media tugmalar), `notifier.py` (bildirishnoma, tray menyu)...
 - `tests\` — pytest + `smoke_ui.py`; `tests\real\` — haqiqiy jarayon sinovlari.
 - `tools\fetch_ffmpeg.ps1` — shared ffmpeg yuklash. `YuklaPro.spec` — PyInstaller. `installer.iss` — Inno Setup.
 - `PROGRESS.md` — ish jurnali va holat. `CHANGELOG.md` — versiyalar tarixi (GitHub Release tavsifi shundan,

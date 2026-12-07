@@ -4,12 +4,18 @@ Dasturning o'z pleeri (QtMultimedia) YouTube oqimlarini Windows'da ocha olmasdi 
 endi video ham, musiqa ham YouTube'ning o'z sahifasida, xuddi Chrome'dagidek ijro etiladi.
 - WebEngine faqat kerak bo'lganda yuklanadi (dastur ochilishi sekinlashmaydi).
 - Bitta umumiy profil: kukilar `paths.web_dir()`, HTTP kesh `paths.web_cache_dir()` (hajmi cheklangan).
-- Musiqa pleeri: ko'rinmaydigan bitta sahifa (WebAudio), tugmalar uni JavaScript orqali boshqaradi.
+- Musiqa pleeri: ko'rinmaydigan sahifa (WebAudio), tugmalar uni JavaScript orqali boshqaradi; nazoratchi qotib
+  qolishni, xatoni va internet uzilishini o'zi tuzatadi, keyingi qo'shiq oldindan tayyorlanadi.
+- Reklama bloklash va SponsorBlock: profil skripti (alohida JS dunyosi - sahifa kodi ko'rmaydi) + so'rovlar filtri.
+- "YouTube'ga kirish" (Sozlamalar) kukilari shu profilga ham qo'yiladi; ichki brauzerda Google kirish sahifasi
+  ochilmaydi (Google ichki brauzerlarni bloklaydi) - o'rniga Sozlamalardagi kirish boshlanadi.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
+import time
 from urllib.parse import quote_plus, urlparse
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
@@ -18,7 +24,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QMenu, QStackedLayout, QVB
 from app import media
 from app.errors import friendly
 from app.i18n import t
-from app.paths import web_cache_dir, web_dir
+from app.paths import append_log, web_cache_dir, web_dir
 
 from .async_util import run_async
 from .format_picker import preset_menu
@@ -26,10 +32,16 @@ from .widgets import button, label
 
 HOME_URL = "https://www.youtube.com/"
 WATCH_URL = "https://www.youtube.com/watch?v={id}"
+MUSIC_URL = "https://music.youtube.com/watch?v={id}"
 CACHE_MB = 300
+APP_WORLD = 1                     # QWebEngineScript.ApplicationWorld: sahifaning o'z JS kodidan ajratilgan dunyo
 _YT_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
 
 _profile = None
+_interceptor = None
+# reklama bloklash / SponsorBlock (Sozlamalardan configure() orqali)
+_cfg = {"adblock": False, "sponsorblock": False, "categories": []}
+_login_file: str | None = None    # None - hali aytilmagan; "" - kirilmagan
 
 
 def available() -> tuple[bool, str]:
@@ -42,9 +54,8 @@ def available() -> tuple[bool, str]:
 
 def profile():
     """Umumiy brauzer profili (dastur yopilguncha bitta; oyna qayta qurilsa ham saqlanadi)."""
-    global _profile
+    global _profile, _interceptor
     if _profile is None:
-        import os
         from PySide6.QtCore import QCoreApplication
         from PySide6.QtWebEngineCore import QWebEngineProfile
         os.makedirs(web_dir(), exist_ok=True)
@@ -57,7 +68,12 @@ def profile():
         p.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
         # "QtWebEngine/6.x" belgisi bo'lsa ba'zi saytlar (Google) eski/noma'lum brauzer deb biladi
         p.setHttpUserAgent(re.sub(r"\s*QtWebEngine/\S+", "", p.httpUserAgent()))
+        _interceptor = _make_interceptor(p)
+        p.setUrlRequestInterceptor(_interceptor)
         _profile = p
+        _install_scripts()
+        if _login_file is not None:
+            sync_login()
     return _profile
 
 
@@ -114,10 +130,238 @@ def to_url(text: str) -> str:
     return "https://www.youtube.com/results?search_query=" + quote_plus(s)
 
 
+# ====================================================================== Google kirish sahifasi
+_LOGIN_PATHS = ("/servicelogin", "/signin", "/v3/signin", "/accountchooser", "/interactivelogin", "/addsession")
+
+
+def is_login_url(url: str) -> bool:
+    """Google hisobiga kirish sahifasi (ichki brauzerda Google uni "xavfsiz emas" deb bloklaydi)."""
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return False
+    return (u.hostname or "").lower() == "accounts.google.com" and (u.path or "").lower().startswith(_LOGIN_PATHS)
+
+
+# ====================================================================== kirish kukilari
+def set_login_file(path: str) -> bool:
+    """"YouTube'ga kirish" fayli (bo'sh - chiqilgan). Profil ochiq bo'lsa darhol qo'llanadi.
+    Qaytaradi: brauzer kukilari o'zgardimi (ochiq sahifani yangilash kerak)."""
+    global _login_file
+    _login_file = path or ""
+    return sync_login() if _profile is not None else False
+
+
+def _marker() -> str:
+    return os.path.join(web_dir(), "login_sync.txt")
+
+
+def sync_login() -> bool:
+    """Kirish fayli yangi bo'lsa kukilar profilga qo'yiladi, chiqilgan bo'lsa profil kukilari o'chiriladi.
+    Fayl o'zgarmagan bo'lsa qayta qo'yilmaydi: Google kukilarni yangilab turadi, eski nusxa ularni buzmasin."""
+    if _profile is None or _login_file is None:
+        return False
+    from app.browser_login import read_netscape
+    marker = _marker()
+    try:
+        old = open(marker, encoding="utf-8").read().strip()
+    except OSError:
+        old = ""
+    store = _profile.cookieStore()
+    if _login_file and os.path.isfile(_login_file):
+        st = os.stat(_login_file)
+        stamp = f"{st.st_mtime_ns}:{st.st_size}"
+        if old == stamp:
+            return False
+        cookies = read_netscape(_login_file)
+        for c in cookies:
+            store.setCookie(_qcookie(c))
+        os.makedirs(web_dir(), exist_ok=True)
+        with open(marker, "w", encoding="utf-8") as f:
+            f.write(stamp)
+        append_log(f"web: login cookies applied ({len(cookies)})")
+        return True
+    if old:
+        store.deleteAllCookies()
+        try:
+            os.remove(marker)
+        except OSError:
+            pass
+        append_log("web: logged out, cookies cleared")
+        return True
+    return False
+
+
+def _qcookie(c: dict):
+    from PySide6.QtCore import QDateTime
+    from PySide6.QtNetwork import QNetworkCookie
+    q = QNetworkCookie(c["name"].encode(), c["value"].encode())
+    q.setDomain(c["domain"])
+    q.setPath(c.get("path") or "/")
+    q.setSecure(bool(c.get("secure")))
+    q.setHttpOnly(bool(c.get("httpOnly")))
+    if int(c.get("expires") or 0) > 0:
+        q.setExpirationDate(QDateTime.fromSecsSinceEpoch(int(c["expires"])))
+    return q
+
+
+# ====================================================================== reklama bloklash va SponsorBlock
+_AD_HOSTS = ("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
+             "imasdk.googleapis.com")
+_AD_PATHS = ("/pagead/", "/api/stats/ads", "/get_midroll_info", "/youtubei/v1/player/ad_break")
+
+
+def is_ad_request(host: str, path: str) -> bool:
+    host = (host or "").lower()
+    if any(host == h or host.endswith("." + h) for h in _AD_HOSTS):
+        return True
+    return host.endswith("youtube.com") and (path or "").startswith(_AD_PATHS)
+
+
+def _make_interceptor(parent):
+    from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor
+
+    class Interceptor(QWebEngineUrlRequestInterceptor):
+        def interceptRequest(self, info):          # tarmoq oqimida chaqiriladi: tez va oddiy bo'lsin
+            if _cfg["adblock"]:
+                u = info.requestUrl()
+                if is_ad_request(u.host(), u.path()):
+                    info.block(True)
+
+    return Interceptor(parent)
+
+
+# sahifadagi reklama joylari (YouTube va YouTube Music)
+_AD_CSS = ",".join((
+    "ytd-ad-slot-renderer", "ytd-in-feed-ad-layout-renderer", "ytd-promoted-sparkles-web-renderer",
+    "ytd-display-ad-renderer", "ytd-banner-promo-renderer", "ytd-statement-banner-renderer", "#masthead-ad",
+    "ytd-rich-item-renderer:has(ytd-ad-slot-renderer)", "ytd-player-legacy-desktop-watch-ads-renderer",
+    "ytd-companion-slot-renderer", "#player-ads", ".ytp-ad-overlay-container", ".ytp-ad-image-overlay",
+    "ytd-engagement-panel-section-list-renderer[target-id='engagement-panel-ads']",
+    "ytd-search-pyv-renderer", "ytd-promoted-video-renderer", "ytmusic-mealbar-promo-renderer",
+)) + "{display:none!important}"
+
+# Alohida JS dunyosida ishlaydi (sahifa kodi ko'rmaydi): reklama videosi ovozsiz va oxiriga o'tkaziladi,
+# "O'tkazib yuborish" bosiladi; SponsorBlock qismlari (window.__ypSeg[video_id]) bir marta o'tkaziladi.
+_GUARD_JS = r"""(function(){
+if(window.__ypGuard) return; window.__ypGuard=1;
+var CFG=%CFG%, CSS=%CSS%;
+window.__ypSeg=window.__ypSeg||{};
+var h=location.hostname;
+if(!(/(^|\.)youtube\.com$/.test(h)||location.protocol==='file:')) return;
+var st=null, done={};
+function vid(){var m=location.search.match(/[?&]v=([\w-]{6,})/); if(m) return m[1];
+ m=location.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{6,})/); return m?m[1]:''}
+setInterval(function(){
+ if(CFG.ad&&(!st||!st.isConnected)&&document.documentElement){st=document.createElement('style');
+  st.textContent=CSS; (document.head||document.documentElement).appendChild(st)}
+ var p=document.getElementById('movie_player'); var vs=document.querySelectorAll('video');
+ var ad=!!(p&&p.classList&&p.classList.contains('ad-showing'));
+ for(var i=0;i<vs.length;i++){var v=vs[i];
+  if(CFG.ad&&ad){ if(!v.muted){v.muted=true;v.__ypMuted=1}
+   if(isFinite(v.duration)&&v.duration>0&&v.currentTime<v.duration-0.2){try{v.currentTime=v.duration-0.1}catch(e){}}
+   var b=document.querySelectorAll('.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-skip-button-modern');
+   for(var j=0;j<b.length;j++){try{b[j].click()}catch(e){}}
+  } else if(!ad&&v.__ypMuted){v.muted=false;v.__ypMuted=0}
+  if(!ad){var id=vid(), sg=window.__ypSeg[id];
+   if(sg) for(var k=0;k<sg.length;k++){var key=id+':'+k, s=sg[k][0], e=sg[k][1];
+    if(!done[key]&&v.currentTime>=s&&v.currentTime<e-0.3){done[key]=1; try{v.currentTime=e}catch(x){}}}}
+ }
+},250);
+})();"""
+
+
+def configure(adblock: bool, sponsorblock: bool, categories) -> None:
+    """Sozlamalar o'zgarganda: yangi ochiladigan sahifalarga qo'llanadi (filtr - darhol)."""
+    _cfg.update(adblock=bool(adblock), sponsorblock=bool(sponsorblock), categories=list(categories or []))
+    if _profile is not None:
+        _install_scripts()
+
+
+def guard_source() -> str:
+    return (_GUARD_JS.replace("%CFG%", json.dumps({"ad": _cfg["adblock"]}))
+            .replace("%CSS%", json.dumps(_AD_CSS)))
+
+
+def _install_scripts():
+    from PySide6.QtWebEngineCore import QWebEngineScript
+    col = _profile.scripts()
+    for s in col.find("yp_guard"):
+        col.remove(s)
+    s = QWebEngineScript()
+    s.setName("yp_guard")
+    s.setSourceCode(guard_source())
+    s.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    s.setWorldId(APP_WORLD)
+    s.setRunsOnSubFrames(False)
+    col.insert(s)
+
+
+def apply_segments(page, vid: str = "") -> None:
+    """SponsorBlock: shu videoning o'tkaziladigan qismlari sahifaga beriladi (fonda olinadi, keshlanadi)."""
+    vid = vid or video_id(page.url().toString())
+    if not vid or not _cfg["sponsorblock"] or not _cfg["categories"]:
+        return
+    from app import sponsorblock
+
+    def done(segs):
+        if not segs:
+            return
+        try:
+            page.runJavaScript("window.__ypSeg=window.__ypSeg||{};window.__ypSeg[%s]=%s;"
+                               % (json.dumps(vid), json.dumps(segs)), APP_WORLD)
+        except RuntimeError:            # sahifa allaqachon yopilgan
+            pass
+
+    run_async(sponsorblock.segments, vid, list(_cfg["categories"]), on_done=done,
+              on_error=lambda e: append_log(f"sponsorblock {vid}: {e}"))
+
+
+def set_segments(page, vid: str, segs) -> None:
+    """Testlar uchun: qismlarni to'g'ridan-to'g'ri berish."""
+    page.runJavaScript("window.__ypSeg=window.__ypSeg||{};window.__ypSeg[%s]=%s;"
+                       % (json.dumps(vid), json.dumps(segs)), APP_WORLD)
+
+
+_page_cls = None
+
+
+def _page_class():
+    """QWebEnginePage: Google kirish sahifasiga o'tish to'xtatiladi va login_requested chiqariladi."""
+    global _page_cls
+    if _page_cls is None:
+        from PySide6.QtWebEngineCore import QWebEnginePage
+
+        class Page(QWebEnginePage):
+            login_requested = Signal()
+
+            def acceptNavigationRequest(self, url, nav_type, is_main_frame):
+                if is_main_frame and is_login_url(url.toString()):
+                    self.login_requested.emit()
+                    return False
+                return super().acceptNavigationRequest(url, nav_type, is_main_frame)
+
+        _page_cls = Page
+    return _page_cls
+
+
 # ====================================================================== "YouTube" bo'limi
+# Video (oddiy, shorts) ovoz bilan o'ynayaptimi - shunda musiqa pauza qilinadi. Bosh sahifadagi oldindan
+# ko'rishlar hisobga olinmaydi.
+_VIDEO_JS = r"""(function(){
+var p=location.pathname;
+if(location.protocol!=='file:'&&!/^\/(watch|shorts\/|live\/|embed\/)/.test(p)) return '0';
+var vs=document.querySelectorAll('video');
+for(var i=0;i<vs.length;i++){var v=vs[i]; if(!v.paused&&!v.ended&&!v.muted&&v.volume>0) return '1'}
+return '0'})()"""
+
+
 class BrowserPage(QWidget):
     """YouTube (va boshqa saytlar) dastur ichida: tepada boshqaruv paneli va "Yuklab olish"."""
-    audible = Signal(bool)          # sahifadan ovoz chiqyaptimi (musiqa pleerini to'xtatish uchun)
+    video_playing = Signal(bool)    # video ovoz bilan o'ynayapti (musiqa pleerini to'xtatish/davom ettirish)
+    login_requested = Signal()      # Google kirish sahifasi ochilmoqchi bo'ldi
+
+    POLL_MS = 1000
 
     def __init__(self, ctx, parent=None):
         super().__init__(parent)
@@ -125,6 +369,8 @@ class BrowserPage(QWidget):
         self.view = None
         self._pending = HOME_URL
         self._fs = False
+        self._playing = False
+        self._off = 0               # ketma-ket "o'ynamayapti" javoblari (bufer/reklama almashinuvida sakramasin)
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(6)
@@ -159,6 +405,9 @@ class BrowserPage(QWidget):
         self.btn_reload.clicked.connect(lambda: self.view and self.view.reload())
         self.btn_home.clicked.connect(lambda: self.open(HOME_URL))
         self.address.returnPressed.connect(lambda: self.open(to_url(self.address.text())))
+        self.timer = QTimer(self)
+        self.timer.setInterval(self.POLL_MS)
+        self.timer.timeout.connect(self._poll)
         self._nav_state()
 
     # ------------------------------------------------------------------ API
@@ -170,7 +419,6 @@ class BrowserPage(QWidget):
         if not ok:
             self.msg.setText(t("web_unavailable", e=err))
             return False
-        from PySide6.QtWebEngineCore import QWebEnginePage
         from PySide6.QtWebEngineWidgets import QWebEngineView
 
         class View(QWebEngineView):
@@ -178,16 +426,17 @@ class BrowserPage(QWidget):
                 return self
 
         self.view = View(self.body)
-        page = QWebEnginePage(profile(), self.view)
+        page = _page_class()(profile(), self.view)
         _settings(page)
         self.view.setPage(page)
         page.fullScreenRequested.connect(self._fullscreen)
-        page.recentlyAudibleChanged.connect(self.audible.emit)
+        page.login_requested.connect(self.login_requested.emit)
         self.view.urlChanged.connect(self._url_changed)
-        self.view.loadFinished.connect(lambda _ok: self._nav_state())
+        self.view.loadFinished.connect(self._load_finished)
         self.stack.addWidget(self.view)
         self.stack.setCurrentWidget(self.view)
         self.view.setUrl(QUrl(self._pending))
+        self.timer.start()
         return True
 
     def open(self, url: str):
@@ -205,6 +454,14 @@ class BrowserPage(QWidget):
             return self._pending
         return self.view.url().toString()
 
+    def reload(self):
+        if self.view is not None:
+            self.view.reload()
+
+    @property
+    def playing(self) -> bool:
+        return self._playing
+
     def pause(self):
         """Sahifadagi video/audio to'xtatiladi (boshqa bo'limga o'tilganda yoki musiqa yoqilganda)."""
         if self.view is not None:
@@ -212,16 +469,41 @@ class BrowserPage(QWidget):
                 "document.querySelectorAll('video,audio').forEach(function(m){try{m.pause()}catch(e){}});")
 
     def shutdown(self):
+        self.timer.stop()
         if self.view is not None:
             self.view.setUrl(QUrl("about:blank"))
 
     # ------------------------------------------------------------------ ichki
+    def _poll(self):
+        if self.view is not None:
+            self.view.page().runJavaScript(_VIDEO_JS, 0, self._got_playing)
+
+    def _got_playing(self, raw):
+        on = raw == "1"
+        if on:
+            self._off = 0
+            if not self._playing:
+                self._playing = True
+                self.video_playing.emit(True)
+        elif self._playing:
+            self._off += 1
+            if self._off >= 2:
+                self._playing = False
+                self.video_playing.emit(False)
+
     def _url_changed(self, qurl):
         u = qurl.toString()
         self._pending = ""
         if not self.address.hasFocus():
             self.address.setText(u if u != "about:blank" else "")
         self._nav_state()
+        if video_id(u):
+            apply_segments(self.view.page(), video_id(u))
+
+    def _load_finished(self, _ok):
+        self._nav_state()
+        if self.view is not None and video_id(self.view.url().toString()):
+            apply_segments(self.view.page())
 
     def _nav_state(self):
         v = self.view
@@ -274,7 +556,8 @@ class BrowserPage(QWidget):
 # "Ko'rishni davom ettirasizmi?" oynasi, ovoz balandligi va eng past video sifati (tarmoq/protsessor tejaladi).
 _POLL_JS = """(function(vol){
 var p=document.getElementById('movie_player'); var v=document.querySelector('video');
-var c=document.querySelector('yt-confirm-dialog-renderer #confirm-button, ytd-popup-container #confirm-button');
+var c=document.querySelector('yt-confirm-dialog-renderer #confirm-button, ytd-popup-container #confirm-button,'
+ +' ytmusic-you-there-renderer button');
 if(c&&c.offsetParent){try{c.click()}catch(e){}}
 if(!v) return '';
 var ad=!!(p&&p.classList&&p.classList.contains('ad-showing'));
@@ -288,59 +571,190 @@ return JSON.stringify({t:v.currentTime||0,d:v.duration||0,paused:v.paused,ended:
  err:(er&&er.offsetParent)?(er.innerText||'error').trim().split('\\n')[0]:''});
 })(%s)"""
 
+# oldindan yuklangan (keyingi) qo'shiq: ovozsiz, boshlanishi bilan pauza; tayyor bo'lsa '1'
+_PRE_JS = """(function(){var v=document.querySelector('video'); if(!v) return '0'; v.muted=true;
+var p=document.getElementById('movie_player'); var ad=!!(p&&p.classList&&p.classList.contains('ad-showing'));
+if(ad) return '0'; if(!v.paused){v.pause()} return (v.paused&&v.readyState>=2)?'1':'0'})()"""
+
+_RESUME_JS = "var v=document.querySelector('video'); if(v){v.currentTime=%s; v.muted=false; v.play()}"
+
 
 class WebAudio(QObject):
-    """Musiqa pleerining "dvigateli": ko'rinmaydigan bitta YouTube sahifasi (Chrome'dagidek ijro)."""
-    state = Signal(dict)       # {t, d (soniya), paused, ended, ad, err}
+    """Musiqa pleerining "dvigateli": ko'rinmaydigan YouTube sahifasi (Chrome'dagidek ijro) va nazoratchi.
+
+    - Sahifa "ko'rinib turgan" deb belgilanadi: Chromium yashirin sahifani sekinlashtirmaydi/muzlatmaydi.
+    - Manbalar: music.youtube.com, ishlamasa youtube.com.
+    - O'yin qotsa (STALL_S), xato chiqsa yoki video topilmasa - o'sha joydan qayta yuklanadi (MAX_RETRY marta);
+      sahifa ochilmasa (internet yo'q) - "Internet kutilmoqda" va NET_WAIT_S davomida qayta urinadi.
+    - preload(): keyingi qo'shiq ikkinchi yashirin sahifada tayyorlanadi (oraliqda pauza bo'lmaydi).
+    """
+    state = Signal(dict)       # {t, d (soniya), paused, ended, ad, err} yoki {net: True} / {retry: True}
     ended = Signal()
     failed = Signal(str)
 
     POLL_MS = 500
+    URLS = (MUSIC_URL, WATCH_URL)
+    STALL_S = 8.0              # o'ynashi kerak, lekin vaqt siljimayapti
+    START_S = 20.0             # sahifa ochilgandan keyin video boshlanishi uchun
+    MAX_RETRY = 3
+    NET_WAIT_S = 180.0
+    RESUME_S = 2.0             # o'zi pauza bo'lib qolsa (biz to'xtatmagan) - qayta yoqiladi
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.page = None
+        self.spare = None          # keyingi qo'shiq sahifasi
+        self.pre_vid = ""
+        self.pre_ready = False
         self.vid = ""
         self.volume = 1.0
-        self._busy = 0
+        self.want = False          # foydalanuvchi o'ynashini xohlayapti (pauza qilmagan)
+        self._urls: list[str] = []
+        self._src = 0
+        self._gen = 0              # har yangi qo'shiq/to'xtatishda oshadi (eski kechiktirilgan ishlar bekor)
+        self._busy = 0.0
         self._last: dict = {}
         self._ended_sent = False
+        self._reset_watch()
         self.timer = QTimer(self)
         self.timer.setInterval(self.POLL_MS)
         self.timer.timeout.connect(self._poll)
 
+    def _reset_watch(self, seek: float = 0.0):
+        now = time.monotonic()
+        self._retries = 0
+        self._net_since = 0.0
+        self._load_t = now
+        self._prog_t = now
+        self._last_t = -1.0
+        self._started = False
+        self._paused_since = 0.0
+        self._seek_to = seek
+        self._from_t = seek
+
+    def _new_page(self):
+        page = _page_class()(profile(), self)
+        _settings(page)
+        page.setVisible(True)
+        page.setAudioMuted(False)
+        page.loadFinished.connect(lambda ok, p=page: self._loaded(p, ok))
+        return page
+
     def _ensure(self):
         if self.page is None:
-            from PySide6.QtWebEngineCore import QWebEnginePage
-            self.page = QWebEnginePage(profile(), self)
-            _settings(self.page)
-            self.page.loadFinished.connect(self._loaded)
+            self.page = self._new_page()
         return self.page
 
-    def load(self, vid: str, url: str | None = None):
+    def _urls_for(self, vid: str, url: str | None = None) -> list[str]:
+        return [url] if url else [u.format(id=vid) for u in self.URLS]
+
+    # ------------------------------------------------------------------ boshqaruv
+    def load(self, vid: str, url: str | None = None, start: float = 0.0):
+        self._gen += 1
         self.vid = vid
+        self.want = True
         self._last = {}
         self._ended_sent = False
-        self._busy = 0
-        self._ensure().setUrl(QUrl(url or WATCH_URL.format(id=vid)))
+        self._busy = 0.0
+        self._urls = self._urls_for(vid, url)
+        self._src = 0
+        self._reset_watch(start)
+        if self.spare is not None and self.pre_vid == vid and not url:
+            self.page, self.spare = self.spare, self.page       # oldindan tayyorlangani - darhol
+            self._drop_spare()
+            self._js(_RESUME_JS % f"{float(start):.2f}")
+            self._seek_to = 0.0
+        else:
+            self._drop_spare()
+            self._ensure().setUrl(QUrl(self._urls[0]))
         self.timer.start()
 
-    def _loaded(self, ok: bool):
-        if not ok and self.vid and self.page.url().toString() != "about:blank":
+    def preload(self, vid: str):
+        """Keyingi qo'shiqni oldindan ochib qo'yish (ovozsiz, pauzada)."""
+        if not vid or vid == self.vid or vid == self.pre_vid or self.page is None:
+            return
+        if self.spare is None:
+            self.spare = self._new_page()
+        self.pre_vid, self.pre_ready = vid, False
+        self.spare.setUrl(QUrl(self._urls_for(vid)[0]))
+
+    def _drop_spare(self):
+        self.pre_vid, self.pre_ready = "", False
+        if self.spare is not None:
+            self.spare.setUrl(QUrl("about:blank"))
+
+    def _reopen(self, why: str):
+        """Shu qo'shiq o'sha joyidan qayta ochiladi."""
+        self._seek_to = max(0.0, self._last_t - 1) if self._last_t > 0 else self._seek_to
+        now = time.monotonic()
+        self._load_t = self._prog_t = now
+        self._started = False
+        self._paused_since = 0.0
+        self._from_t = self._seek_to
+        append_log(f"music player: {why} -> reload {self.vid} at {self._seek_to:.0f}s ({self._urls[self._src][:40]})")
+        self._ensure().setUrl(QUrl(self._urls[self._src]))
+        self.timer.start()
+
+    def _recover(self, why: str):
+        """Qotish/xato: qayta urinish (2-urinishdan zaxira manba), bo'lmasa failed."""
+        self._retries += 1
+        if self._retries > self.MAX_RETRY:
+            append_log(f"music player: gave up {self.vid}: {why}")
+            self.timer.stop()
+            self.failed.emit(why)
+            return
+        if self._retries >= 2 and len(self._urls) > 1:
+            self._src = (self._src + 1) % len(self._urls)
+        self.state.emit({"retry": True})
+        gen = self._gen
+        self.timer.stop()
+        QTimer.singleShot(700 * self._retries, lambda: gen == self._gen and self._reopen(why))
+
+    def _loaded(self, page, ok: bool):
+        url = page.url().toString()
+        if page is self.spare:
+            if not ok and url != "about:blank":
+                self.pre_vid = ""            # tayyorlab bo'lmadi - oddiy yo'l bilan ochiladi
+            elif ok and self.pre_vid:
+                apply_segments(page, self.pre_vid)
+            return
+        if page is not self.page or not self.vid or url == "about:blank":
+            return
+        if ok:
+            self._net_since = 0.0
+            apply_segments(page, self.vid)
+            return
+        # sahifa ochilmadi: odatda internet yo'q - kutiladi va qayta urinadi
+        now = time.monotonic()
+        if not self._net_since:
+            self._net_since = now
+            append_log(f"music player: page load failed {self.vid} (network?)")
+        if now - self._net_since > self.NET_WAIT_S:
+            self.timer.stop()
             self.failed.emit(t("web_load_failed"))
+            return
+        self.state.emit({"net": True})
+        gen = self._gen
+        self.timer.stop()
+        QTimer.singleShot(4000, lambda: gen == self._gen and self.vid and self._reopen("network"))
 
     def _js(self, code: str):
         if self.page is not None:
             self.page.runJavaScript(code)
 
     def play(self):
+        self.want = True
+        self._prog_t = time.monotonic()
+        self._paused_since = 0.0
         self._js("var v=document.querySelector('video'); if(v){v.play()}")
         self.timer.start()
 
     def pause(self):
+        self.want = False
         self._js("var v=document.querySelector('video'); if(v){v.pause()}")
 
     def seek(self, sec: float):
+        self._prog_t = time.monotonic()
         self._js(f"var v=document.querySelector('video'); if(v){{v.currentTime={float(sec):.2f}}}")
 
     def set_volume(self, v: float):
@@ -348,21 +762,26 @@ class WebAudio(QObject):
         self._js(f"var v=document.querySelector('video'); if(v){{v.volume={self.volume:.2f}}}")
 
     def stop(self):
-        """Sahifa bo'shatiladi (xotira va tarmoq ishlatilmaydi)."""
+        """Sahifalar bo'shatiladi (xotira va tarmoq ishlatilmaydi)."""
+        self._gen += 1
         self.timer.stop()
         self.vid = ""
+        self.want = False
         self._last = {}
         if self.page is not None:
             self.page.setUrl(QUrl("about:blank"))
+        self._drop_spare()
 
     @property
     def playing(self) -> bool:
         return bool(self._last) and not self._last.get("paused", True)
 
+    # ------------------------------------------------------------------ kuzatish
     def _poll(self):
-        import time
         if self.page is None:
             return
+        if self.spare is not None and self.pre_vid:
+            self.spare.runJavaScript(_PRE_JS, 0, self._got_pre)
         if self._busy and time.monotonic() - self._busy < 3:   # javob kutilmoqda (sahifa almashsa kelmasligi mumkin)
             return
         # YouTube o'zi boshqa videoga o'tib ketsa (avtoijro) - bizniki tugagan hisoblanadi
@@ -372,12 +791,21 @@ class WebAudio(QObject):
             self._finish()
             return
         self._busy = time.monotonic()
-        self.page.runJavaScript(_POLL_JS % f"{self.volume:.3f}", 0, self._got)
+        gen = self._gen
+        self.page.runJavaScript(_POLL_JS % f"{self.volume:.3f}", 0, lambda raw: gen == self._gen and self._got(raw))
+
+    def _got_pre(self, raw):
+        self.pre_ready = raw == "1"
 
     def _got(self, raw):
         # PySide6 runJavaScript JS obyektlarini Python'ga o'tkazmaydi ('' keladi) - JSON satr qilib olinadi
-        self._busy = 0
-        if not raw or not self.vid:
+        self._busy = 0.0
+        if not self.vid:
+            return
+        now = time.monotonic()
+        if not raw:                          # video hali yo'q
+            if self.want and now - self._load_t > self.START_S:
+                self._recover("no video")
             return
         try:
             st = json.loads(raw)
@@ -388,13 +816,49 @@ class WebAudio(QObject):
         self._last = st
         self.state.emit(st)
         if st.get("err"):
-            self.timer.stop()
-            self.failed.emit(str(st["err"]))
-        elif st.get("ended") and not st.get("ad"):
+            self._recover(str(st["err"]))
+            return
+        if st.get("ended") and not st.get("ad"):
             self._finish()
+            return
+        self.check(st, now)
+
+    def check(self, st: dict, now: float):
+        """Nazoratchi (alohida - testlarda vaqtni berib sinash uchun)."""
+        tm = float(st.get("t") or 0)
+        if st.get("ad"):
+            self._prog_t = now
+            return
+        if self._seek_to > 1 and float(st.get("d") or 0) > 0:
+            self.seek(self._seek_to)
+            self._seek_to = 0.0
+            return
+        if abs(tm - self._last_t) > 0.05:
+            self._last_t = tm
+            self._prog_t = now
+            if tm > 0.5:
+                self._started = True
+            if self._retries and tm - self._from_t > 10:      # yana bemalol o'ynayapti
+                self._retries = 0
+        if not self.want:
+            self._paused_since = 0.0
+            return
+        if st.get("paused"):
+            # biz to'xtatmagan: YouTube o'zi to'xtatdi (boshqa sahifa ovozi, "davom etasizmi?") - qayta yoqiladi
+            if not self._paused_since:
+                self._paused_since = now
+            elif now - self._paused_since > self.RESUME_S:
+                self._paused_since = now
+                self._js("var v=document.querySelector('video'); if(v){v.play()}")
+        else:
+            self._paused_since = 0.0
+        limit = self.STALL_S if self._started else self.START_S
+        if now - self._prog_t > limit:
+            self._recover("stall" if self._started else "not started")
 
     def _finish(self):
         if not self._ended_sent:
             self._ended_sent = True
+            self.want = False
             self.timer.stop()
             self.ended.emit()

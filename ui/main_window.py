@@ -166,8 +166,20 @@ class MainWindow(QMainWindow):
         self.btn_theme.clicked.connect(self.theme.toggle)
         self.theme.changed.connect(self._theme_changed)
         self.player.playing_changed.connect(self._playing_changed)
-        # YouTube bo'limida video ovozi chiqsa - musiqa to'xtaydi (ikkalasi ustma-ust eshitilmasin)
-        self.youtube.audible.connect(lambda on: on and self.player.pause())
+        # YouTube bo'limida video ovoz bilan o'ynasa - musiqa pauza; video to'xtasa/yopilsa - musiqa davom etadi
+        self._music_held = False
+        self.youtube.video_playing.connect(self._video_playing)
+        self.youtube.login_requested.connect(self._web_login)
+        self.player.user_play.connect(self._music_user_play)
+        self.player.state_changed.connect(self._update_tray)
+        self.mediakeys = None
+        self._tray_menu = None
+        self.apply_web_settings()
+        yt_login = getattr(app_ctx, "yt_login", None)
+        if yt_login is not None:
+            yt_login.changed.connect(self._sync_web_login)
+        self._sync_web_login()
+        self.player.restore_state()
         self.manager.item_changed.connect(self._item_changed)
         self.manager.batch_changed.connect(self._update_dl_badge)
         self.manager.batch_finished.connect(self._batch_finished)
@@ -207,8 +219,8 @@ class MainWindow(QMainWindow):
         return video_id(self.youtube.url()) if self.stack.currentIndex() == YOUTUBE else ""
 
     def open_video(self, m, queue=None):
-        """Video endi ichki brauzerda (YouTube'ning o'z sahifasida) ochiladi."""
-        self.player.pause()
+        """Video endi ichki brauzerda (YouTube'ning o'z sahifasida) ochiladi. Musiqa video ovoz bilan boshlanganda
+        pauza bo'ladi (video_playing) va video to'xtagach o'zi davom etadi."""
         self._back.clear()
         self._set_page(YOUTUBE)
         self.youtube.open(m.url)
@@ -242,8 +254,72 @@ class MainWindow(QMainWindow):
                 return
             self.open_video(tr, queue)
             return
+        self._music_held = False
         self.youtube.pause()
         self.player.play_track(tr, queue)
+
+    # ------------------------------------------------------------ musiqa <-> YouTube bo'limi
+    def _video_playing(self, on: bool):
+        if on:
+            if self.player.is_playing:
+                self.player.pause()
+                self._music_held = True       # musiqani biz to'xtatdik - video tugagach davom etadi
+        elif self._music_held:
+            self._music_held = False
+            self.player.resume()
+
+    def _music_user_play(self):
+        """Foydalanuvchi musiqani o'zi yoqdi: YouTube'dagi video to'xtatiladi."""
+        self._music_held = False
+        if self.youtube.playing:
+            self.youtube.pause()
+
+    def apply_web_settings(self):
+        from . import web
+        s = self.settings
+        web.configure(s.get("adblock"), s.get("sponsorblock"), s.get("sb_categories"))
+
+    def _sync_web_login(self):
+        """"YouTube'ga kirish" hisobi ichki brauzerga ham (chiqilsa - u yerdan ham chiqiladi)."""
+        from app.browser_login import cookies_path
+        from . import web
+        yt = getattr(self.app_ctx, "yt_login", None)
+        path = cookies_path() if (yt is not None and yt.info() is not None) else ""
+        if web.set_login_file(path):
+            self.youtube.reload()
+
+    def _web_login(self):
+        """Ichki brauzerda "Kirish" bosildi: Google u yerda kirishga ruxsat bermaydi - o'z brauzer orqali."""
+        self.toast(t("web_login_hint"))
+        self.open_cookie_settings()
+
+    # ------------------------------------------------------------ media tugmalar va tray
+    def _media_key(self, name: str):
+        {"toggle": self.player.toggle, "next": self.player.next, "prev": self.player.prev}[name]()
+
+    def _update_tray(self):
+        p = self.player
+        if p.current is None or getattr(self, "_closing", False):
+            return
+        from PySide6.QtWidgets import QMenu
+        if self._tray_menu is None:
+            m = QMenu(self)
+            self._tray_title = m.addAction("")
+            self._tray_title.setEnabled(False)
+            m.addSeparator()
+            self._tray_toggle = m.addAction("", p.toggle)
+            self._tray_next = m.addAction(t("tray_next"), p.next)
+            self._tray_prev = m.addAction(t("tray_prev"), p.prev)
+            m.addSeparator()
+            m.addAction(t("tray_open"), self.bring_to_front)
+            m.addAction(t("tray_quit"), self.close)
+            self._tray_menu = m
+        title = f"{p.current.title} — {p.current.artist_text}".strip(" —")
+        self._tray_title.setText(title[:60])
+        self._tray_toggle.setText(t("tray_pause") if p.is_playing else t("tray_play"))
+        self._tray_next.setEnabled(p.btn_next.isEnabled())
+        n = self.notifier()
+        n.set_menu(self._tray_menu, "YuklaPro — " + title[:80])
 
     def download(self, tracks, name, zip_, numbering, force):
         if not tracks:
@@ -498,6 +574,10 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_rounded", False):
             self._rounded = True
             round_corners(self)
+        if self.mediakeys is None:
+            from .mediakeys import MediaKeys
+            self.mediakeys = MediaKeys(self)
+            self.mediakeys.pressed.connect(self._media_key)
 
     # ------------------------------------------------------------ uyqu rejimi
     def nativeEvent(self, event_type, message):
@@ -569,6 +649,10 @@ class MainWindow(QMainWindow):
                 e.ignore()
                 return
         # yuklashlar bekor qilinmaydi: dastur chiqayotganda (aboutToQuit) navbat saqlanib to'xtatiladi
+        self._closing = True
+        self.player.save_state()
         self.player.stop()
         self.youtube.shutdown()
+        if self.mediakeys is not None:
+            self.mediakeys.unregister()
         super().closeEvent(e)

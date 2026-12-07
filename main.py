@@ -57,6 +57,11 @@ def main() -> int:
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)  # ichki brauzer (WebEngine) uchun
+    # media tugmalarni Chromium o'zi ushlamasin (yashirin pleer sahifasini to'g'ridan-to'g'ri to'xtatib qo'yardi):
+    # ularni dastur o'zi boshqaradi (ui/mediakeys.py)
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    if "HardwareMediaKeyHandling" not in flags:
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-features=HardwareMediaKeyHandling").strip()
     app = QApplication(sys.argv)
     app.setApplicationName("YuklaPro")
     app.setStyle("Fusion")
@@ -104,6 +109,8 @@ def main() -> int:
         set_language(ctx.settings.get("language"))
         win = MainWindow(ctx)
         if old is not None:
+            if old.mediakeys is not None:      # tugmalar yangi oynaga o'tishi uchun
+                old.mediakeys.unregister()
             win.setGeometry(old.geometry())
             if old.isMaximized():
                 win.showMaximized()

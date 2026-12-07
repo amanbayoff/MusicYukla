@@ -55,6 +55,10 @@ DEFAULTS = {
     "fmt_container": "mp4",
     "fmt_afmt": "mp3",
     "fmt_kbps": 320,
+    "last_track": "",             # mini-pleer: oxirgi qo'shiq, joyi va navbati (JSON)
+    "adblock": True,              # ichki brauzer: reklama bloklash
+    "sponsorblock": True,         # ichki brauzer va pleer: SponsorBlock qismlarini o'tkazib yuborish
+    "sb_categories": ["sponsor", "selfpromo", "interaction", "music_offtopic"],
 }
 
 
@@ -91,6 +95,8 @@ class Settings:
             self._data["rate_limit_kbs"] = 0
         if self._data["on_exists"] not in ("auto", "skip", "overwrite", "rename"):
             self._data["on_exists"] = "auto"
+        from .sponsorblock import CATEGORIES
+        self._data["sb_categories"] = [c for c in CATEGORIES if c in set(map(str, self._data["sb_categories"]))]
         # kompyuterni o'chirish/uxlatish tanlovi xavfli: keyingi ochilishda o'z-o'zidan qayta yoqilmasin
         self._data["after_all"] = "none"
 

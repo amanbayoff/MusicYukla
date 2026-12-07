@@ -1,7 +1,10 @@
 """Pastdagi mini-pleer: qo'shiqni yuklamasdan tinglash (ichida ko'rinmaydigan YouTube sahifasi, ui/web.py)."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+import json
+from dataclasses import asdict
+
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
@@ -45,6 +48,9 @@ class MiniPlayer(QFrame):
     playing_changed = Signal(str)  # video_id yoki ""
     engine_factory = None          # testlar uchun: soxta dvigatel (WebAudio o'rniga)
     artist_requested = Signal(str, str)
+    user_play = Signal()           # foydalanuvchi musiqani yoqdi (YouTube bo'limidagi video to'xtatiladi)
+    state_changed = Signal()       # o'ynash/pauza yoki qo'shiq o'zgardi (tray menyusi uchun)
+    PRELOAD_S = 30                 # qo'shiq tugashiga shuncha qolganda keyingisi tayyorlanadi
 
     def __init__(self, settings, parent=None):
         super().__init__(parent)
@@ -54,6 +60,8 @@ class MiniPlayer(QFrame):
         self.current: Track | None = None
         self._req = 0
         self._seeking = False
+        self._start = 0            # tiklangan qo'shiq: shu soniyadan boshlanadi
+        self._preloaded = ""
 
         self.cover = Cover()
         self.title = label(t("player_idle"), "H3")
@@ -131,13 +139,15 @@ class MiniPlayer(QFrame):
         return self.engine
 
     # ---------------------------------------------------------------- API
-    def play_track(self, tr: Track, queue: list[Track] | None = None):
+    def play_track(self, tr: Track, queue: list[Track] | None = None, start: int = 0):
         if queue is not None:
             self.queue = list(queue)
         self.current = tr
+        self._start = 0
         self._req += 1
-        self._playing = False
+        self._playing = True               # tugma darhol "pauza" ko'rinadi; holat sahifadan keladi
         self._dur = 0
+        self._preloaded = ""
         self.title.setText(tr.title)
         self.sub.setText(t("player_loading"))
         self.cover.set_url(tr.thumb)
@@ -145,27 +155,40 @@ class MiniPlayer(QFrame):
         self.time.setText("0:00 / 0:00")
         self.playing_changed.emit(tr.video_id)
         try:
-            self._engine().load(tr.video_id)
+            eng = self._engine()
+            eng.load(tr.video_id, start=start) if start else eng.load(tr.video_id)
         except Exception as e:  # WebEngine yo'q/ishga tushmadi
+            self._playing = False
             self.sub.setText(t("player_err", e=friendly(e)))
         self._update_buttons()
+        self.save_state()
+
+    @property
+    def is_playing(self) -> bool:
+        return self._playing
 
     def toggle(self):
-        if not self.current or self.engine is None:
+        """Pleerdagi ▶/⏸ (shuningdek media tugmalar va tray menyusi)."""
+        if not self.current:
             return
         if self._playing:
-            self.engine.pause()
-            self._playing = False
+            self.pause()
         else:
-            if not self.engine.vid:              # to'xtatilgan (sahifa bo'shatilgan) - qaytadan
-                self.play_track(self.current)
-                return
-            self.engine.play()
-            self._playing = True
+            self.resume()
+            self.user_play.emit()
+
+    def resume(self):
+        if not self.current or self._playing:
+            return
+        if self.engine is None or not self.engine.vid:     # to'xtatilgan yoki tiklangan - qaytadan ochiladi
+            self.play_track(self.current, start=self._start)
+            return
+        self.engine.play()
+        self._playing = True
         self._update_buttons()
 
     def pause(self):
-        """Tashqaridan (YouTube bo'limida video ovozi chiqsa)."""
+        """Pauza (tugma yoki tashqaridan: YouTube bo'limida video ovoz bilan o'ynasa)."""
         if self.engine is not None and self._playing:
             self.engine.pause()
             self._playing = False
@@ -201,11 +224,53 @@ class MiniPlayer(QFrame):
         self._playing = False
         self._update_buttons()
 
+    # ---------------------------------------------------------------- oxirgi qo'shiqni eslab qolish
+    _TRACK_FIELDS = ("video_id", "title", "artists", "artist_ids", "album", "album_id", "thumb", "cover", "duration",
+                     "is_video", "source")
+
+    def _track_dict(self, tr: Track) -> dict:
+        d = asdict(tr)
+        return {k: d[k] for k in self._TRACK_FIELDS}
+
+    def save_state(self):
+        if not self.current:
+            return
+        pos = int(self.pos.value()) if self._dur else self._start
+        q = self.queue[:300]
+        self.settings.set("last_track", json.dumps({
+            "track": self._track_dict(self.current), "pos": pos,
+            "queue": [self._track_dict(x) for x in q]}, ensure_ascii=False))
+
+    def restore_state(self) -> bool:
+        """Dastur ochilganda: oxirgi qo'shiq pleerda turadi (o'zi yoqilmaydi), ▶ - o'sha joydan."""
+        try:
+            data = json.loads(self.settings.get("last_track") or "null")
+            if not isinstance(data, dict):
+                return False
+            tr = Track(**data["track"])
+            queue = [Track(**x) for x in data.get("queue") or []]
+            pos = max(0, int(data.get("pos") or 0))
+        except (ValueError, TypeError, KeyError):
+            return False
+        self.current, self.queue, self._start = tr, queue, pos
+        self.title.setText(tr.title)
+        self.sub.setText(tr.artist_text)
+        self.cover.set_url(tr.thumb)
+        self.time.setText(f"{_fmt(pos * 1000)} / {tr.duration or '0:00'}")
+        self._playing = False
+        self._update_buttons()
+        return True
+
     # ---------------------------------------------------------------- hodisalar
     def _on_state(self, st: dict):
         if not self.current:
             return
-        playing = not st.get("paused", True)
+        if st.get("net") or st.get("retry"):
+            self.sub.setText(t("player_net") if st.get("net") else t("player_retry"))
+            return
+        # dvigatel "o'ynashi kerak" desa (qayta yuklayapti, bufer) - tugma pauza ko'rinishida qoladi
+        want = getattr(self.engine, "want", None)
+        playing = bool(want) if want is not None else not st.get("paused", True)
         if playing != self._playing:
             self._playing = playing
             self._update_buttons()
@@ -221,6 +286,12 @@ class MiniPlayer(QFrame):
         if not self._seeking:
             self.pos.setValue(pos)
         self.time.setText(f"{_fmt(pos * 1000)} / {_fmt(self._dur * 1000)}")
+        # keyingi qo'shiq oldindan tayyorlanadi (qo'shiqlar orasida pauza bo'lmasin)
+        nx = self._neighbour(1)
+        if (nx is not None and self._dur and self._dur - pos < self.PRELOAD_S and playing
+                and self._preloaded != nx.video_id and hasattr(self.engine, "preload")):
+            self._preloaded = nx.video_id
+            self.engine.preload(nx.video_id)
 
     def _on_ended(self):
         self._playing = False
@@ -235,6 +306,10 @@ class MiniPlayer(QFrame):
         self._playing = False
         self.sub.setText(t("player_err", e=why))
         self._update_buttons()
+        # tuzalmadi - navbatda keyingisi bo'lsa, unga o'tiladi
+        if self._neighbour(1) is not None:
+            req = self._req
+            QTimer.singleShot(1500, lambda: req == self._req and not self._playing and self.next())
 
     def _seek(self):
         self._seeking = False
@@ -252,6 +327,7 @@ class MiniPlayer(QFrame):
         self.btn_play.setIcon(icons.icon("pause" if playing else "play", C["text"], 26))
         self.btn_next.setEnabled(self._neighbour(1) is not None)
         self.btn_prev.setEnabled(self.current is not None)
+        self.state_changed.emit()
 
     def refresh_theme(self):
         self._update_buttons()

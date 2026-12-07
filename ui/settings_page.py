@@ -149,6 +149,8 @@ class SettingsPage(ScrollPage):
         form.addRow(t("s_cookies"), cbox)
         self._cookie_hint()
 
+        self._build_web(form)
+
         defaults = QVBoxLayout()
         defaults.setSpacing(8)
         for key, text in (("zip_default", t("make_zip")), ("numbering_default", t("numbering")),
@@ -240,6 +242,84 @@ class SettingsPage(ScrollPage):
         self.lay.addStretch(1)
 
     # ------------------------------------------------------------------ tozalash
+    def _build_web(self, form):
+        """Ichki brauzer va pleer: reklama bloklash, SponsorBlock; xatolar jurnali."""
+        from app.sponsorblock import CATEGORIES
+        s = self.ctx.settings
+        box = QVBoxLayout()
+        box.setSpacing(6)
+        self.cb_adblock = QCheckBox(t("web_adblock"))
+        self.cb_adblock.setChecked(bool(s.get("adblock")))
+        self.cb_adblock.toggled.connect(lambda on: self._web_opt("adblock", bool(on)))
+        box.addWidget(self.cb_adblock)
+        box.addWidget(label(t("web_adblock_hint"), "Small", wrap=True))
+        self.cb_sb = QCheckBox(t("web_sponsorblock"))
+        self.cb_sb.setChecked(bool(s.get("sponsorblock")))
+        self.cb_sb.toggled.connect(lambda on: self._web_opt("sponsorblock", bool(on)))
+        box.addWidget(self.cb_sb)
+        cols = QHBoxLayout()
+        cols.setContentsMargins(24, 0, 0, 0)
+        cols.setSpacing(24)
+        col_l, col_r = QVBoxLayout(), QVBoxLayout()
+        for c in (col_l, col_r):
+            c.setSpacing(8)
+            cols.addLayout(c)
+        cols.addStretch(1)
+        self.sb_cbs: dict[str, QCheckBox] = {}
+        on = set(s.get("sb_categories") or [])
+        for i, cat in enumerate(CATEGORIES):
+            cb = QCheckBox(t("sb_" + cat))
+            cb.setChecked(cat in on)
+            cb.toggled.connect(lambda _on: self._sb_cats())
+            (col_l if i % 2 == 0 else col_r).addWidget(cb)
+            self.sb_cbs[cat] = cb
+        box.addLayout(cols)
+        # so'zi ko'chadigan izoh bilan bitta qatorda Qt kataklarni siqib qo'ymasin
+        for cb in (self.cb_adblock, self.cb_sb, *self.sb_cbs.values()):
+            cb.setMinimumHeight(max(24, cb.sizeHint().height()))
+        self._sb_enable()
+        form.addRow(t("s_web"), box)
+        self.web_box = box
+
+        lbox = QVBoxLayout()
+        lbox.setSpacing(6)
+        self.btn_log = button(t("log_open"), None, "folder")
+        self.btn_log.clicked.connect(self.open_log)
+        lrow = QHBoxLayout()
+        lrow.addWidget(self.btn_log)
+        lrow.addStretch(1)
+        lbox.addLayout(lrow)
+        self.lbl_log = label(t("log_hint"), "Small", wrap=True)
+        lbox.addWidget(self.lbl_log)
+        form.addRow(t("s_log"), lbox)
+
+    def _web_opt(self, key: str, on: bool):
+        self.ctx.settings.set(key, on)
+        self._sb_enable()
+        self.ctx.apply_web_settings()
+
+    def _sb_cats(self):
+        self.ctx.settings.set("sb_categories", [c for c, cb in self.sb_cbs.items() if cb.isChecked()])
+        self.ctx.apply_web_settings()
+
+    def _sb_enable(self):
+        for cb in self.sb_cbs.values():
+            cb.setEnabled(self.cb_sb.isChecked())
+
+    def log_path(self) -> str:
+        from app.paths import data_dir
+        return os.path.join(data_dir(), "error.log")
+
+    def open_log(self):
+        """error.log Explorer'da belgilangan holda ochiladi (yuborish oson bo'lsin)."""
+        path = self.log_path()
+        if not os.path.isfile(path) or os.path.getsize(path) == 0:
+            self.lbl_log.setText(t("log_empty"))
+            return
+        self.lbl_log.setText(path)
+        from .downloads_page import open_folder
+        open_folder(path)
+
     def _build_clean(self):
         from app.cleanup import KEYS
         self.lay.addWidget(label(t("s_clean"), "H2"))

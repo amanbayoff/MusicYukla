@@ -32,6 +32,15 @@ class Notifier(QObject):
             self._tray.show()   # bildirishnoma chiqishi uchun belgi ko'rinib turishi kerak
         return self._tray
 
+    def set_menu(self, menu, tooltip: str = "YuklaPro") -> None:
+        """Musiqa pleeri: tray belgisi menyusi (ijro/pauza, keyingi...) - belgi ko'rinib turadi."""
+        if not self.available():
+            return
+        tray = self._ensure()
+        if tray.contextMenu() is not menu:
+            tray.setContextMenu(menu)
+        tray.setToolTip(tooltip[:120])
+
     def notify(self, title: str, text: str) -> bool:
         if not self.available():
             return False

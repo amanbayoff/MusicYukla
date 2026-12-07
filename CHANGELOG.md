@@ -4,6 +4,34 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.5.1 — 2026-12-07
+
+### Tuzatildi
+- **Musiqa YouTube bo'limiga o'tganda to'xtab qolmaydi.** Fonda o'ynab turadi va faqat YouTube'da video ovoz bilan
+  o'ynay boshlaganda pauza bo'ladi. Videoni yopsangiz, pauza qilsangiz yoki bo'limdan chiqsangiz, musiqa o'zi
+  davom etadi (o'zingiz pauza qilgan musiqa o'zi yoqilmaydi). YouTube bo'limida turib ▶ bosish ham ishlaydi -
+  bunda video to'xtaydi.
+- **Musiqa pleeri uzilmaydi.** Qo'shiq music.youtube.com orqali ijro etiladi (ishlamasa youtube.com orqali).
+  O'yin qotib qolsa yoki xato chiqsa, qo'shiq o'sha joyidan qayta ochiladi ("Qayta ulanmoqda…"); internet
+  uzilsa "Internet kutilmoqda…" chiqadi va internet qaytgach o'zi davom etadi. Baribir ochilmasa - keyingi
+  qo'shiqqa o'tiladi. Keyingi qo'shiq oldindan tayyorlanadi - qo'shiqlar orasida pauza yo'q.
+
+### Yangi
+- **Ichki brauzerda o'z hisobingiz.** "Sozlamalar → YouTube hisobi" orqali kirsangiz, YouTube bo'limi va musiqa
+  pleeri ham shu hisob bilan ochiladi (obunalar, tavsiyalar, Premium). Brauzerdagi "Kirish" bosilsa, Google
+  kirish sahifasi o'rniga shu sozlama ochiladi (Google ichki brauzerda kirishga ruxsat bermaydi). Hisobdan
+  chiqsangiz, brauzerdan ham chiqiladi.
+- **Reklamani bloklash** (standart yoqiq, Sozlamalarda o'chirsa bo'ladi): sahifadagi reklamalar yashiriladi,
+  video reklama ovozsiz o'tkazib yuboriladi. YouTube o'zgarsa vaqtincha ishlamay qolishi mumkin.
+- **SponsorBlock**: videolardagi homiylik reklamasi, "obuna bo'ling" qismlari va kliplardagi musiqasiz joylar
+  o'tkazib yuboriladi - ham YouTube bo'limida, ham musiqa pleerida. Qaysi qismlar o'tkazilishi Sozlamalarda
+  tanlanadi.
+- **Klaviaturadagi media tugmalari** (▶︎⏸, ⏭, ⏮) musiqani boshqaradi - dastur kichraytirilgan bo'lsa ham.
+- **Tray menyusi**: soat yonidagi YuklaPro belgisini o'ng tugma bilan bossangiz - qo'shiq nomi, ijro/pauza,
+  keyingi/oldingi qo'shiq.
+- **Oxirgi qo'shiq eslab qolinadi**: dastur qayta ochilganda pleerda turadi, ▶ bosilsa o'sha joyidan davom etadi.
+- **"Sozlamalar → Xatolar jurnali"**: muammo bo'lsa, jurnal faylini bir tugma bilan topib, yuborish mumkin.
+
 ## 1.5.0 — 2026-12-07
 
 ### O'zgardi

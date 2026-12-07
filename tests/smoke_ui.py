@@ -136,6 +136,10 @@ from PySide6.QtCore import QObject, QUrl, Signal  # noqa: E402
 import ui.web as _web  # noqa: E402
 
 _web.HOME_URL = QUrl.fromLocalFile(fake_media.HOME_FILE).toString()   # internetsiz soxta "YouTube"
+import app.sponsorblock as _sb  # noqa: E402
+_sb_calls = []
+_sb._get = lambda url, params: (_sb_calls.append(url), (404, ""))[1]   # tarmoqsiz SponsorBlock
+_sb.segments.__defaults__ = (_sb._get,)
 
 
 class FakeEngine(QObject):
@@ -148,9 +152,12 @@ class FakeEngine(QObject):
         super().__init__(parent)
         self.vid, self.volume, self.calls = "", 1.0, []
 
-    def load(self, vid, url=None):
+    def load(self, vid, url=None, start=0):
         self.vid = vid
-        self.calls.append(("load", vid))
+        self.calls.append(("load", vid, start) if start else ("load", vid))
+
+    def preload(self, vid):
+        self.calls.append(("preload", vid))
 
     def play(self):
         self.calls.append("play")
@@ -911,11 +918,93 @@ _eng.failed.emit("Video unavailable")
 check(_mp.sub.text() == t("player_err", e="Video unavailable") and not _mp._playing, "Mini-pleer: xato tushunarli ko'rsatiladi")
 win.open_video(fake_media.media_from_info({"id": "abcdefghij3", "title": "V3", "ie_key": "Youtube",
                                            "url": "https://www.youtube.com/watch?v=abcdefghij3"}))
+check(_eng.calls[-1] != "pause", "Mini-pleer: video ochilishi bilan musiqa darhol to'xtatilmaydi")
+_mp.play_track(_q[0], _q)
 _eng.state.emit({"t": 1, "d": 200, "paused": False, "ended": False, "ad": False, "err": ""})
-win.youtube.audible.emit(True)
-check(_eng.calls[-1] == "pause", "Mini-pleer: YouTube'da video ovozi chiqsa musiqa to'xtaydi")
-_mp.stop()
+win.youtube.video_playing.emit(True)
+check(_eng.calls[-1] == "pause" and not _mp._playing and win._music_held,
+      "Musiqa+YouTube: video ovoz bilan o'ynasa musiqa pauza")
+win.youtube.video_playing.emit(False)
+check(_eng.calls[-1] == "play" and _mp._playing and not win._music_held,
+      "Musiqa+YouTube: video to'xtasa/yopilsa musiqa o'zi davom etadi")
+_mp.toggle()                                   # foydalanuvchi o'zi pauza qildi
+win.youtube.video_playing.emit(True)
+win.youtube.video_playing.emit(False)
+check(_eng.calls[-1] == "pause" and not _mp._playing, "Musiqa+YouTube: o'zingiz to'xtatgan musiqa o'zi yoqilmaydi")
+# haqiqiy sahifa: YouTube bo'limida video ovoz bilan o'ynaydi -> musiqa pauza; bo'limdan chiqilsa -> davom
+_mp.toggle()
+yb = win.youtube                               # (oyna oldinroq qayta qurilgan)
+yb.open(_web.HOME_URL)
+win.show_page(YOUTUBE)
+wait(lambda: yb.view.url().toString() == _web.HOME_URL, 20, "web home 2")
+yb.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
+wait(lambda: yb.playing and _eng.calls[-1] == "pause", 15, "video_playing")
+check(yb.playing and _eng.calls[-1] == "pause" and win._music_held,
+      "Musiqa+YouTube: ichki brauzerdagi video ovozi aniqlandi, musiqa pauza")
+check(_mp._playing is False and win.stack.currentIndex() == YOUTUBE, "Musiqa+YouTube: YouTube bo'limida turish o'zi musiqani to'xtatmaydi (faqat video)")
 win.show_page(HOME)
+wait(lambda: _mp._playing, 15, "music resume")
+check(_mp._playing and _eng.calls[-1] == "play", "Musiqa+YouTube: bo'limdan chiqilsa (video pauza) musiqa davom etadi")
+win.show_page(YOUTUBE)
+pump(300)
+check(_mp._playing, "Musiqa+YouTube: YouTube bo'limiga o'tganda musiqa fonda o'ynab turadi")
+_mp.pause()
+yb.view.page().runJavaScript("var v=document.getElementById('v'); v.play();")
+wait(lambda: yb.playing, 15, "video again")
+_mp.toggle()                                   # YouTube bo'limida turib musiqani qayta yoqish
+check(_eng.calls[-1] == "play" and _mp._playing, "Musiqa+YouTube: YouTube bo'limida ▶ musiqani yoqadi")
+_vp = []
+wait(lambda: (yb.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp.append), _vp and _vp[-1] is True)[1],
+     10, "video paused by music")
+check(_vp and _vp[-1] is True, "Musiqa+YouTube: musiqa yoqilsa YouTube'dagi video to'xtaydi")
+pump(2500)
+check(_mp._playing, "Musiqa+YouTube: video to'xtagach musiqa o'ynashda qoladi")
+win.show_page(HOME)
+
+# oldindan tayyorlash, internet kutish, qayta ulanish
+_eng.state.emit({"t": 180, "d": 200, "paused": False, "ended": False, "ad": False, "err": ""})
+check(("preload", "aaaaaaaaaa2") in _eng.calls, "Mini-pleer: tugashiga 30 s qolganda keyingi qo'shiq tayyorlanadi")
+_eng.state.emit({"net": True})
+check(_mp.sub.text() == t("player_net"), "Mini-pleer: internet uzilsa 'Internet kutilmoqda'")
+_eng.state.emit({"retry": True})
+check(_mp.sub.text() == t("player_retry"), "Mini-pleer: qotib qolsa 'Qayta ulanmoqda'")
+_eng.state.emit({"t": 181, "d": 200, "paused": False, "ended": False, "ad": False, "err": ""})
+check(_mp.sub.text() == "Artist", "Mini-pleer: tiklangach artist nomi qaytadi")
+
+# media tugmalar va tray
+win._media_key("toggle")
+check(not _mp._playing and _eng.calls[-1] == "pause", "Media tugma: ▶︎⏸ pauza qiladi")
+win._media_key("toggle")
+check(_mp._playing and _eng.calls[-1] == "play", "Media tugma: ▶︎⏸ davom ettiradi")
+win._media_key("next")
+check(_mp.current.video_id == "aaaaaaaaaa2", "Media tugma: ⏭ keyingi qo'shiq")
+win._media_key("prev")
+check(_mp.current.video_id == "aaaaaaaaaa1", "Media tugma: ⏮ oldingi qo'shiq")
+check(win.mediakeys is not None and win._tray_menu is not None and win._tray_title.text().startswith("Birinchi")
+      and win._tray_toggle.text() == t("tray_pause"), "Tray: menyu (qo'shiq nomi, pauza, keyingi/oldingi)")
+_mp.pause()
+check(win._tray_toggle.text() == t("tray_play"), "Tray: pauzada 'Ijro etish'")
+
+# oxirgi qo'shiqni eslab qolish
+_mp.pos.setRange(0, 200)
+_mp._dur = 200
+_mp.pos.setValue(77)
+_mp.save_state()
+_mp2 = _plm.MiniPlayer(ctx.settings)
+check(_mp2.restore_state() and _mp2.current.video_id == "aaaaaaaaaa1" and len(_mp2.queue) == 2 and not _mp2._playing
+      and _mp2.title.text() == "Birinchi" and _mp2.engine is None, "Oxirgi qo'shiq: tiklandi (o'zi yoqilmaydi)")
+_mp2.toggle()
+check(_mp2.engine.calls[-1] == ("load", "aaaaaaaaaa1", 77), "Oxirgi qo'shiq: ▶ o'sha joydan (77 s) davom etadi")
+_mp2.stop()
+_mp2.deleteLater()
+_mp.stop()
+
+# ichki brauzerdagi "Kirish" -> Sozlamalardagi YouTube'ga kirish
+_ocs = []
+win.open_cookie_settings = lambda: _ocs.append(1)
+yb.login_requested.emit()
+check(_ocs and _t("web_login_hint")[:20] in win.toast_w.text(), "Brauzer: Google kirish o'rniga Sozlamalardagi kirish")
+del win.open_cookie_settings
 
 # ---------------- Sozlamalar -> Tozalash
 from app.paths import cache_dir as _cd, partial_dir as _pd  # noqa: E402
@@ -942,6 +1031,38 @@ check(not os.path.exists(_orph) and _cl.spots["partial"].size == 0
       and any(n.startswith("qss_") for n in os.listdir(_cd())), "Tozalash: chala fayl o'chdi, mavzu fayllari qoldi")
 check(_t("clean_done", size="X").replace("X", "").strip() in _cl.lbl_clean.text(),
       "Tozalash: bo'shatilgan hajm yozildi")
+
+# ---------------- Sozlamalar -> ichki brauzer va pleer, xatolar jurnali
+check(_cl.cb_adblock.isChecked() and _cl.cb_sb.isChecked() and _web._cfg["adblock"] and _web._cfg["sponsorblock"]
+      and _web._cfg["categories"] == ["sponsor", "selfpromo", "interaction", "music_offtopic"]
+      and _cl.sb_cbs["music_offtopic"].isChecked() and not _cl.sb_cbs["intro"].isChecked(),
+      "Sozlamalar: reklama bloklash va SponsorBlock standart yoqiq (musiqasiz qismlar bilan)")
+_cl.scroll.ensureWidgetVisible(_cl.cb_adblock, 50, 30)
+shot("48_settings_web")
+_cl.sb_cbs["intro"].setChecked(True)
+check("intro" in ctx.settings.get("sb_categories") and "intro" in _web._cfg["categories"], "Sozlamalar: SponsorBlock turi tanlandi")
+_cl.cb_sb.setChecked(False)
+check(not _web._cfg["sponsorblock"] and not _cl.sb_cbs["sponsor"].isEnabled(), "Sozlamalar: SponsorBlock o'chirildi")
+_cl.cb_sb.setChecked(True)
+_cl.sb_cbs["intro"].setChecked(False)
+_cl.cb_adblock.setChecked(False)
+check(not ctx.settings.get("adblock") and not _web._cfg["adblock"] and '"ad": false' in _web.guard_source(),
+      "Sozlamalar: reklama bloklash o'chirildi (skriptga qo'llandi)")
+_cl.cb_adblock.setChecked(True)
+import ui.downloads_page as _dpm  # noqa: E402
+_opened = []
+_orig_open = _dpm.open_folder
+_dpm.open_folder = _opened.append
+_logp = _cl.log_path()
+if os.path.exists(_logp):
+    os.remove(_logp)
+_cl.open_log()
+check(_cl.lbl_log.text() == _t("log_empty") and not _opened, "Xatolar jurnali: bo'sh bo'lsa aytiladi")
+from app.paths import append_log as _al  # noqa: E402
+_al("smoke test")
+_cl.open_log()
+check(_opened == [_logp] and _cl.lbl_log.text() == _logp, "Xatolar jurnali: fayl Explorer'da ochiladi")
+_dpm.open_folder = _orig_open
 
 # ---------------- O'z ramkamiz (Windows tizim sarlavhasi yo'q)
 check(bool(win.windowFlags() & Qt.WindowType.FramelessWindowHint), "Ramka: tizim sarlavhasi o'chirilgan")
