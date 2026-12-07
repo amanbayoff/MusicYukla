@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit,
                                QSpinBox, QVBoxLayout, QWidget)
 
 from app.errors import friendly
@@ -233,9 +233,121 @@ class SettingsPage(ScrollPage):
             self.app_update.changed.connect(self._app_changed)
         self._app_changed()
         self.lay.addWidget(hsep())
+        self._build_clean()
+        self.lay.addWidget(hsep())
         self.lay.addWidget(label(f"{APP_NAME} {APP_VERSION} · Python · PySide6 · yt-dlp · ytmusicapi · ffmpeg · mutagen",
                                  "Small"))
         self.lay.addStretch(1)
+
+    # ------------------------------------------------------------------ tozalash
+    def _build_clean(self):
+        from app.cleanup import KEYS
+        self.lay.addWidget(label(t("s_clean"), "H2"))
+        self.lay.addWidget(label(t("clean_hint"), "Muted", wrap=True))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(10)
+        self.clean_rows: dict[str, dict] = {}
+        for r, key in enumerate(KEYS):
+            name = label(t("clean_" + key))
+            path = label("", "Small", wrap=True)
+            path.setOpenExternalLinks(True)
+            path.setToolTip(t("clean_open"))
+            size = label(t("clean_scanning"), "Muted")
+            btn = button(t("clean_btn"))
+            btn.setEnabled(False)
+            btn.clicked.connect(lambda _=False, k=key: self.clean([k]))
+            col = QVBoxLayout()
+            col.setSpacing(2)
+            col.addWidget(name)
+            col.addWidget(path)
+            grid.addLayout(col, r, 0)
+            grid.addWidget(size, r, 1)
+            grid.addWidget(btn, r, 2)
+            self.clean_rows[key] = {"path": path, "size": size, "btn": btn}
+        grid.setColumnStretch(0, 1)
+        gw = QWidget()
+        gw.setLayout(grid)
+        gw.setMaximumWidth(900)
+        self.lay.addWidget(gw)
+        self.lbl_clean = label("", "Muted")
+        self.btn_clean_refresh = button(t("clean_refresh"))
+        self.btn_clean_refresh.clicked.connect(self.scan_clean)
+        self.btn_clean_all = button(t("clean_all"), "Primary")
+        self.btn_clean_all.setEnabled(False)
+        self.btn_clean_all.clicked.connect(lambda: self.clean(list(KEYS)))
+        row = QHBoxLayout()
+        row.addWidget(self.lbl_clean, 1)
+        row.addWidget(self.btn_clean_refresh)
+        row.addWidget(self.btn_clean_all)
+        rw = QWidget()
+        rw.setLayout(row)
+        rw.setMaximumWidth(900)
+        self.lay.addWidget(rw)
+        self.spots: dict = {}
+        QTimer.singleShot(2500, self.scan_clean)   # oyna ochilishini sekinlashtirmasin
+
+    def _clean_args(self):
+        m = self.ctx.manager
+        return {it.uid for b in m.batches for it in b.items}, m.active()
+
+    def scan_clean(self, msg: str = ""):
+        from app.cleanup import scan
+        self.btn_clean_all.setEnabled(False)
+        self.btn_clean_refresh.setEnabled(False)
+        self.lbl_clean.setText(t("clean_scanning"))
+        keep, busy = self._clean_args()
+
+        def done(spots):
+            try:
+                self._show_spots(spots, msg)
+            except RuntimeError:  # sahifa qayta qurilgan
+                pass
+
+        run_async(scan, keep, busy, on_done=done)
+
+    def _show_spots(self, spots, msg: str = ""):
+        from PySide6.QtCore import QUrl
+        from app.rate import fmt_size
+        self.spots = {s.key: s for s in spots}
+        for s in spots:
+            row = self.clean_rows[s.key]
+            url = QUrl.fromLocalFile(s.path).toString()
+            row["path"].setText(f'<a href="{url}" style="color: {C["text2"]};">{os.path.normpath(s.path)}</a>')
+            row["size"].setText(fmt_size(s.size))
+            row["btn"].setEnabled(s.size > 0)
+        total = sum(s.size for s in spots)
+        text = t("clean_total", size=fmt_size(total))
+        self.lbl_clean.setText(f"{msg} · {text}" if msg else text)
+        self.btn_clean_all.setEnabled(total > 0)
+        self.btn_clean_refresh.setEnabled(True)
+
+    def clean(self, keys: list[str]):
+        from app.cleanup import clean, scan
+        from app.rate import fmt_size
+        for r in self.clean_rows.values():
+            r["btn"].setEnabled(False)
+        self.btn_clean_all.setEnabled(False)
+        self.btn_clean_refresh.setEnabled(False)
+        self.lbl_clean.setText(t("clean_scanning"))
+        keep, busy = self._clean_args()
+
+        def work():
+            # o'chirishdan oldin qayta ko'riladi: shu orada navbatga qo'shilganlar o'chib ketmasin
+            spots = {s.key: s for s in scan(keep, busy)}
+            freed = sum(clean(spots[k]) for k in keys if k in spots)
+            return freed, scan(keep, busy)
+
+        def done(res):
+            freed, spots = res
+            msg = t("clean_done", size=fmt_size(freed))
+            try:
+                self._show_spots(spots, msg)
+                self.ctx.toast(msg)
+            except RuntimeError:
+                pass
+
+        run_async(work, on_done=done)
 
     @staticmethod
     def behavior_options() -> list[tuple[str, str]]:

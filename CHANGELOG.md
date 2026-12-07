@@ -4,6 +4,16 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.4.4 — 2026-12-07
+
+### Yangi
+- **Sozlamalar → Tozalash**: dastur yig'ib qoldirgan keraksiz fayllarni o'chirish. Har biri uchun qaysi papkada
+  turgani (bosilsa papka ochiladi), qancha joy egallagani va "O'chirish" tugmasi; pastda jami hajm va
+  "Hammasini tozalash". Tozalanadi: kesh (muqovalar, oldindan ko'rish, vaqtinchalik ish fayllari), tashlab ketilgan
+  chala yuklashlar, eski yangilanish fayllari, portable versiya kutilmaganda yopilganda %TEMP% da qolgan
+  ~400 MB lik papkalar. Yuklangan musiqa va videolar, sozlamalar, tarix, YouTube'ga kirish va navbatdagi
+  chala yuklashlar o'chirilmaydi.
+
 ## 1.4.3 — 2026-12-07
 
 ### Tuzatildi

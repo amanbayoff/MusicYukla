@@ -210,3 +210,11 @@ eski (jarayon ichidagi) urinish. `make_update.MIN_PATCH_FROM = 1.4.3`: eski yang
 release.yml da yig'ishdan oldin - haqiqiy band fayl, qayta ochish va orqaga qaytarish o'tdi. Pleer: o'chirilgan
 vidjetga kechikkan javob (`shiboken6.isValid`). pytest 128/6 skip (Linux), smoke 140/140.
 1.4.0/1.4.2 -> 1.4.3 to'liq installer yo'li (/SILENT /RELAUNCH) Windows'da qo'lda sinalmagan.
+
+### 21 [x]
+1.4.4. Sozlamalar -> "Tozalash" (`app\cleanup.py`: `scan`/`clean`, `Spot`). Joylar: `cache` (qss_*.png va
+cookies nusxalari qoladi; yuklash ketayotganda `work` ham), `partial` (navbatdagi uid'lar qoladi), `update`
+(joriydan yangi versiya papkasi qoladi), `temp` (%TEMP%\yp_ff_* va bizning _MEI* - ytmusicapi+yt_dlp_ejs bor,
+o'zimizniki emas; Windows'da avval qayta nomlanadi, band bo'lsa tegilmaydi). UI: har qatorda nom, papka havolasi,
+hajm, "O'chirish"; jami, "Qayta hisoblash", "Hammasini tozalash"; hisoblash/o'chirish fonda.
+pytest 131/6 skip (Linux), smoke 143/143. Windows'da (_MEI qulfi, Explorer havolasi) qo'lda sinalmagan.

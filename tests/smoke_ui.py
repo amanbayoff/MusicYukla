@@ -879,6 +879,32 @@ except RuntimeError as _e:
 check(_ok_del, "Mini-pleer: o'chirilgan pleerga kechikkan javob xato bermaydi")
 _plm.run_async, _ypm.run_async = _ra
 
+# ---------------- Sozlamalar -> Tozalash
+from app.paths import cache_dir as _cd, partial_dir as _pd  # noqa: E402
+_orph = os.path.join(_pd(), "smoke_orphan")
+os.makedirs(_orph, exist_ok=True)
+with open(os.path.join(_orph, "a.part"), "wb") as _f:
+    _f.write(b"x" * 300_000)
+_cl = win.settings_page
+win.show_page(SETTINGS)
+_cl.spots = {}
+_cl.scan_clean()
+wait(lambda: _cl.spots, 10, "clean scan")
+check(set(_cl.spots) == {"cache", "partial", "update", "temp"} and _cl.spots["partial"].size >= 300_000
+      and _cl.clean_rows["partial"]["btn"].isEnabled() and "partial" in _cl.clean_rows["partial"]["path"].text()
+      and _cl.clean_rows["partial"]["size"].text() != _t("clean_scanning"),
+      "Tozalash: papka, hajm va o'chirish tugmasi ko'rsatildi")
+_cl.scroll.ensureWidgetVisible(_cl.btn_clean_all, 50, 50)
+pump(100)
+shot("46_settings_clean")
+_cl.spots = {}
+_cl.clean_rows["partial"]["btn"].click()
+wait(lambda: _cl.spots, 10, "clean run")
+check(not os.path.exists(_orph) and _cl.spots["partial"].size == 0
+      and any(n.startswith("qss_") for n in os.listdir(_cd())), "Tozalash: chala fayl o'chdi, mavzu fayllari qoldi")
+check(_t("clean_done", size="X").replace("X", "").strip() in _cl.lbl_clean.text(),
+      "Tozalash: bo'shatilgan hajm yozildi")
+
 # ---------------- O'z ramkamiz (Windows tizim sarlavhasi yo'q)
 check(bool(win.windowFlags() & Qt.WindowType.FramelessWindowHint), "Ramka: tizim sarlavhasi o'chirilgan")
 win.showNormal()
