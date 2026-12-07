@@ -198,3 +198,15 @@ baytlarni uzatadi. `Item.meter` (saqlanmaydi), `Item.size` (tayyor fayl hajmi, q
 noma'lum hajmlar o'rtacha bilan taxmin ("≈", "~"). Saralash: `dl_sort` sozlamasi (new/old/big/small/name), navbat
 kartalari va tarix (Hajmi ustuni, fayl hajmi diskdan). Eski bug: tugagan qatorlarda ⏸ qayta ko'rinardi (QTreeWidget
 index widgetlarni qayta show qiladi) - endi tugma olib tashlanadi. pytest 124/4 skip, smoke 139/139.
+
+### 20 [x]
+1.4.3. Dastur ichidagi delta yangilanish Windows'da hech qachon qo'llanmagan: jarayon o'zi ishlab turganda
+`_internal\base_library.zip` ni qayta nomlay olmaydi (WinError 32, foydalanuvchi error.log), orqaga qaytarib eski
+versiyani ochardi. Endi `selfupdate.spawn_helper`: PowerShell skripti (`%LOCALAPPDATA%\YuklaPro\update\apply-update.ps1`,
+UTF-8 BOM) dastur PID'i yopilishini kutadi, fayllarni almashtiradi (band bo'lsa 20 s qayta urinadi), xatoda orqaga
+qaytaradi, natijani error.log ga yozadi va dasturni ochadi. Portable ham shu yo'l bilan. Yordamchi ishga tushmasa -
+eski (jarayon ichidagi) urinish. `make_update.MIN_PATCH_FROM = 1.4.3`: eski yangilagichli versiyalarga patch berilmaydi
+-> to'liq installer (dastur yopilgach ishlaydi). Windows sinovi: `.github/workflows/windows-tests.yml` (branch push) va
+release.yml da yig'ishdan oldin - haqiqiy band fayl, qayta ochish va orqaga qaytarish o'tdi. Pleer: o'chirilgan
+vidjetga kechikkan javob (`shiboken6.isValid`). pytest 128/6 skip (Linux), smoke 140/140.
+1.4.0/1.4.2 -> 1.4.3 to'liq installer yo'li (/SILENT /RELAUNCH) Windows'da qo'lda sinalmagan.

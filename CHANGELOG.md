@@ -4,6 +4,15 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.4.3 — 2026-12-07
+
+### Tuzatildi
+- **Dastur ichidan yangilanish o'rnatilmasdi**: "Qayta ishga tushirish"dan keyin dastur eski versiyada qolardi
+  (ishlab turgan dastur o'z fayllaridan birini band qilib turgani uchun). Endi fayllar dastur to'liq yopilgach
+  almashtiriladi, xato bo'lsa eski versiya buzilmasdan qoladi.
+  1.4.2 va undan eski versiyalardan bu safar to'liq o'rnatuvchi yuklanadi (~130 MB), keyingi yangilanishlar yana kichik.
+- Til yoki mavzu almashtirilgach qo'shiq tayyorlanib bo'lganda yuz beradigan ichki xato.
+
 ## 1.4.2 — 2026-12-07
 
 ### Yangi
