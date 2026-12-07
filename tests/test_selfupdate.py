@@ -206,7 +206,7 @@ def test_finish_relaunches(tmp_path, monkeypatch):
     started = []
     monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: started.append(args))
     exe = os.path.join(old_root, "YuklaPro.exe")
-    assert su.finish(sdir, exe, ["--resume"]) == "ok"
+    assert su.finish(sdir, exe, ["--resume"], use_helper=False) == "ok"  # yordamchisiz yo'l (Linux, zaxira)
     assert started == [[exe, "--resume"]]
     assert _read(old_root, "YuklaPro.exe") == NEW["YuklaPro.exe"]
 
