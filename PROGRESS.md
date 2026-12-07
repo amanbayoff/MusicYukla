@@ -233,3 +233,6 @@ Zaxira (keshga yuklash) sozlamasi `stream_fallback` ask|always|never, savol `wid
 "Eslab qolish"). Oqim xatosi error.log ga. selftest: `_selftest_stream` (HLS kengaytmasiz segmentlar + mp4, sarlavha
 talab qiladigan lokal server) - Windows CI'da Qt pleer proxy orqali ijro etishi tekshiriladi.
 Haqiqiy YouTube oqimi (googlevideo, Windows) bulutda sinalmagan: tarmoq yopiq.
+smoke 157/157, pytest 138/6 skip. Smoke ishlab chiqishda ~40 dan 3 marta "Ko'rish" (file:// klip) joyida osildi; stream_proxy
+importi modul boshiga ko'chirilgach 48 ishga tushirishda osilish takrorlanmadi (sababi aniq isbotlanmagan).
+
