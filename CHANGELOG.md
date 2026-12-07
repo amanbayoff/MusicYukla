@@ -4,6 +4,15 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.3.1 — 2026-12-07
+
+### Tuzatildi
+- Dastur endi **kukilarni (cookies.txt) behuda so'ramaydi**. Avval YouTube "bot emasligingizni tasdiqlang" desa yoki
+  boshqa xato bo'lsa ham "kukilarni tanlang" deb chiqardi — endi bunday hollarda "biroz kutib qayta urinib ko'ring
+  yoki yt-dlp ni yangilang" deyiladi.
+- Kukilar faqat haqiqatan kerak bo'lganda so'raladi: video yopiq, yosh cheklovli yoki faqat kanal obunachilari
+  uchun bo'lsa. Shunda yuqorida "Kukilarni ulash" tugmasi chiqadi va to'g'ridan-to'g'ri kerakli sozlamaga olib boradi.
+
 ## 1.3.0 — 2026-12-07
 
 ### Yangi

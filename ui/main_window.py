@@ -152,6 +152,8 @@ class MainWindow(QMainWindow):
         self.manager.throttled.connect(lambda _bid, n: self.toast(t("throttled_toast", n=n), error=True))
         self.update_bar.update_clicked.connect(lambda: self.settings_page.update_ytdlp(silent=False))
         self.update_bar.restart_clicked.connect(self.restart_app)
+        self.update_bar.cookies_clicked.connect(self.open_cookie_settings)
+        self.manager.login_needed.connect(self.offer_login)
         if getattr(app_ctx, "ytdlp_pending", ""):
             self.update_bar.show_restart(app_ctx.ytdlp_pending)
         au = getattr(app_ctx, "app_update", None)
@@ -461,6 +463,21 @@ class MainWindow(QMainWindow):
     def _on_app_update(self):
         if getattr(self.app_ctx, "window", self) is self or self.isVisible():
             self.update_bar.show_app(self.app_ctx.app_update)
+
+    def offer_login(self, name: str = ""):
+        """Kukilar faqat kerak bo'lganda so'raladi: yuklash "akkaunt kerak" xatosini berganda, sessiyada bir marta.
+        Kukilar allaqachon ulangan bo'lsa taklif ko'rsatilmaydi (xato matnining o'zi yetarli)."""
+        if not self.isVisible() or self.settings.get("cookies_browser"):
+            return
+        if getattr(self.app_ctx, "login_offered", False):
+            return
+        self.app_ctx.login_offered = True
+        self.update_bar.show_login(t("login_offer", name=name or "video"))
+
+    def open_cookie_settings(self):
+        self.update_bar.hide()
+        self.show_page(SETTINGS)
+        self.settings_page.focus_cookies()
 
     def ytdlp_updated(self, ver: str):
         """Yangi yt-dlp yuklandi: u faqat qayta ishga tushganda ulanadi."""

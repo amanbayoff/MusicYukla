@@ -20,8 +20,39 @@ def _chain(exc: BaseException):
         exc = exc.__cause__ or exc.__context__ or (getattr(exc, "exc_info", None) or [None, None])[1]
 
 
+# yt-dlp ko'p xatolar oxiriga "kukilarni bering" maslahatini qo'shadi (bot tekshiruvi, 403 va h.k.).
+# Bu kukilar kerakligini bildirmaydi: tasnif va xabardan olib tashlanadi.
+_COOKIE_HINT = re.compile(
+    r"\s*use --cookies-from-browser or --cookies for the authentication\.?"
+    r"|\s*see\s+https://github\.com/yt-dlp/yt-dlp/wiki/faq#how-do-i-pass-cookies-to-yt-dlp\S*"
+    r"(\s+for how to manually pass cookies)?\.?"
+    r"|\s*also see\s+https://github\.com/yt-dlp/yt-dlp/wiki/extractors#exporting-youtube-cookies\S*"
+    r"(\s+for tips on effectively exporting youtube cookies)?\.?",
+    re.I)
+
+
+def strip_cookie_hint(msg: str) -> str:
+    return _COOKIE_HINT.sub("", msg).strip()
+
+
 def error_text(exc: BaseException) -> str:
-    return " | ".join(f"{type(e).__name__}: {e}" for e in _chain(exc)).lower()
+    return strip_cookie_hint(" | ".join(f"{type(e).__name__}: {e}" for e in _chain(exc)).lower())
+
+
+# Faqat shu hollarda kukilar (akkaunt) haqiqatan kerak: yopiq, yosh cheklovli, faqat obunachilar uchun
+# videolar va akkauntsiz ochilmaydigan sahifalar (Instagram va h.k.)
+_LOGIN = ("private video", "this video is private", "members-only", "members only", "join this channel",
+          "login required", "log in to", "sign in to view", "requires authentication", "confirm your age",
+          "age-restricted", "age restricted", "inappropriate for some users", "rate-limit reached",
+          "empty media response")
+
+
+def needs_login(exc: BaseException) -> bool:
+    """Xato akkaunt (kukilar) bilan hal bo'ladimi. Bot tekshiruvi, 403, 429 bu yerga kirmaydi."""
+    if isinstance(exc, UserError):
+        return False
+    text = error_text(exc)
+    return any(w in text for w in _LOGIN)
 
 
 # YouTube "sekinlashtiring" deydi: kutib, kamroq parallel bilan qayta urinish kerak
@@ -94,6 +125,8 @@ def friendly(exc: BaseException) -> str:
     # "Unable to download webpage: HTTP Error 429" - tarmoq xatosi emas, server javobi
     if "http error 429" in text or "too many requests" in text:
         return t("err_429")
+    if needs_login(exc):
+        return t("err_login")
     if "sign in to confirm" in text or "not a bot" in text:
         return t("err_bot")
     if "http error 403" in text:
@@ -115,18 +148,14 @@ def friendly(exc: BaseException) -> str:
         return t("err_unsupported")
     if "sign in to confirm" in text or "not a bot" in text:
         return t("err_bot")
-    if any(w in text for w in ("login required", "log in", "cookies", "rate-limit reached", "empty media response")):
-        return t("err_login")
     if "429" in text or "too many requests" in text:
         return t("err_429")
     if "403" in text or "forbidden" in text:
         return t("err_403")
-    if any(w in text for w in ("video unavailable", "private video", "has been removed",
+    if any(w in text for w in ("video unavailable", "has been removed",
                                "this video is not available", "copyright", "blocked it in your country",
                                "not available in your country")):
         return t("err_unavailable")
-    if "age" in text and ("restricted" in text or "confirm your age" in text):
-        return t("err_age")
     if "ffmpeg" in text:
         return t("err_ffmpeg")
     if "no space left" in text or "errno 28" in text:
@@ -136,5 +165,5 @@ def friendly(exc: BaseException) -> str:
     if any(w in text for w in ("server returned http", "http error 5",
                                "keyerror", "invalid response", "server error", "unable to extract")):
         return t("err_youtube")
-    msg = str(exc).strip() or type(exc).__name__
+    msg = strip_cookie_hint(str(exc)) or type(exc).__name__
     return t("err_unknown", msg=msg[:200])

@@ -162,3 +162,11 @@ Setup `/SILENT /RELAUNCH`; portable -> yangi Portable.exe. CI: ffmpeg/deno `deps
 PySide6/pyinstaller aniq versiya (aks holda har patch ~100 MB). UI: Sozlamalar bo'limi + yuqori panel (`ui\app_update.py`).
 Testlar (Linux offscreen): pytest 94/4 skip, smoke_ui 106/106. Windows'da (ishlab turgan exe/DLL ni qayta nomlash,
 jim installer, /RELAUNCH) hali sinalmagan; haqiqiy delta birinchi marta 1.3.0 -> keyingi versiyada ishlaydi.
+
+### 16 [x]
+1.3.1, kukilar faqat kerak bo'lganda. yt-dlp har xato oxiriga "Use --cookies..." qo'shardi, `errors.py` esa matnda
+"cookies" bo'lsa "akkaunt kerak, cookies.txt tanlang" derdi. Endi bu maslahat olib tashlanadi (`strip_cookie_hint`),
+`needs_login()` faqat yopiq/yosh cheklovli/obunachilar uchun/login required. `err_bot` kukilarni tilga olmaydi.
+`DownloadManager.login_needed` (partiyada bir marta) + havola/YouTube sahifalari -> yuqori panelda "Kukilarni ulash"
+(sessiyada bir marta, kukilar ulangan bo'lsa yo'q) -> Sozlamalar, kukilar ro'yxati ochiladi. pytest 104/4 skip, smoke 111/111.
+Bu birinchi delta reliz (1.3.0 -> 1.3.1).

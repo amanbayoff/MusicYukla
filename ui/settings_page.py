@@ -395,6 +395,12 @@ class SettingsPage(ScrollPage):
 
         run_async(updater.update, on_done=done, on_error=fail, on_progress=prog)
 
+    def focus_cookies(self):
+        """"Kukilarni ulash" taklifidan kelinganda: kukilar qatoriga o'tib, ro'yxatni ochadi."""
+        self.scroll.ensureWidgetVisible(self.cmb_cookies, 50, 200)
+        self.cmb_cookies.setFocus()
+        self.cmb_cookies.showPopup()
+
     def _app_changed(self):
         from .app_update import AVAILABLE, CHECKING, DOWNLOADING, READY
         au = self.app_update

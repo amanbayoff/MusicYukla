@@ -14,6 +14,7 @@ from app import downloader  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.errors import friendly, is_outdated, is_throttle  # noqa: E402
 from app.models import ST_DONE, ST_ERR, Track  # noqa: E402
+from app.i18n import t  # noqa: E402
 
 _app = QCoreApplication.instance() or QCoreApplication([])
 
@@ -61,7 +62,8 @@ def _run(tmp_path, processor, n=12, parallel=6):
     s.set("download_dir", str(tmp_path / "out"))
     s.set("parallel", parallel)
     m = downloader.DownloadManager(s, _Hist(), processor=processor)
-    events = {"throttled": [], "outdated": []}
+    events = {"throttled": [], "outdated": [], "login": []}
+    m.login_needed.connect(lambda name: events["login"].append(name))
     m.throttled.connect(lambda bid, k: events["throttled"].append(k))
     m.ytdlp_outdated.connect(lambda msg: events["outdated"].append(msg))
     tracks = [Track(video_id=f"v{i}", title=f"Song {i}", artists=["A"]) for i in range(n)]
@@ -131,6 +133,7 @@ def test_throttle_gives_up_after_3_retries_and_offers_update(tmp_path, fast):
     assert calls["v0"] == 1 + downloader.THROTTLE_RETRIES  # 1 + 3 qayta urinish
     assert calls["v1"] == 1  # 403 cheklov emas: qayta urinilmaydi
     assert len(ev["outdated"]) == 1  # partiyada bir marta taklif
+    assert ev["login"] == []  # bot tekshiruvi va 403 uchun kukilar so'ralmaydi
 
 
 def test_cancel_during_throttle_wait(tmp_path, monkeypatch):
@@ -150,3 +153,55 @@ def test_cancel_during_throttle_wait(tmp_path, monkeypatch):
         time.sleep(0.05)
     assert b.finished and time.time() - t0 < 3
     assert b.items[0].status == "cancel"
+
+
+# ---- 16-band: kukilar faqat kerak bo'lganda so'raladi
+HINT = (" Use --cookies-from-browser or --cookies for the authentication. See  "
+        "https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies."
+        " Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on "
+        "effectively exporting YouTube cookies")
+
+
+@pytest.mark.parametrize("msg", [
+    "ERROR: [youtube] abc: Sign in to confirm you're not a bot." + HINT,
+    "ERROR: [youtube] abc: Requested format is not available." + HINT,
+    "ERROR: unable to download video data: HTTP Error 403: Forbidden" + HINT,
+    "ERROR: [youtube] abc: Video unavailable. This video has been removed by the uploader",
+])
+def test_cookie_hint_does_not_ask_for_cookies(msg):
+    from app.errors import needs_login
+    e = DownloadError(msg)
+    assert not needs_login(e)
+    text = friendly(e)
+    assert text != t("err_login") and "cookie" not in text.lower() and "kuki" not in text.lower()
+
+
+@pytest.mark.parametrize("msg", [
+    "ERROR: [youtube] abc: Private video. Sign in if you've been granted access to this video." + HINT,
+    "ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users." + HINT,
+    "ERROR: [youtube] abc: Join this channel to get access to members-only content like this video." + HINT,
+    "ERROR: [Instagram] xyz: Requested content is not available, rate-limit reached or login required",
+])
+def test_login_errors_ask_for_cookies(msg):
+    from app.errors import needs_login
+    e = DownloadError(msg)
+    assert needs_login(e) and friendly(e) == t("err_login")
+
+
+def test_unknown_error_message_has_no_cookie_hint():
+    text = friendly(RuntimeError("something odd happened." + HINT))
+    assert "cookies" not in text.lower() and "odd happened" in text
+
+
+def test_private_video_asks_for_cookies_once(tmp_path, fast):
+    def proc(track, dest, **kw):
+        if track.video_id in ("v1", "v2"):
+            raise DownloadError("ERROR: [youtube] x: Private video. Sign in if you've been granted access." + HINT)
+        os.makedirs(dest, exist_ok=True)
+        p = os.path.join(dest, track.video_id + ".mp3")
+        open(p, "wb").write(b"x")
+        return p, True
+
+    b, ev = _run(tmp_path, proc, n=4, parallel=1)
+    assert [i.status for i in b.items] == [ST_DONE, ST_ERR, ST_ERR, ST_DONE]
+    assert ev["login"] == ["Song 1"] and ev["outdated"] == []

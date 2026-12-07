@@ -13,6 +13,7 @@ from .widgets import button, label
 class UpdateBar(QFrame):
     update_clicked = Signal()
     app_update_clicked = Signal()
+    cookies_clicked = Signal()
     restart_clicked = Signal()
 
     def __init__(self, parent=None):
@@ -24,10 +25,14 @@ class UpdateBar(QFrame):
         self.text = label("", None, wrap=True)
         self.btn_update = button(t("upd_btn"), "Primary", "download")
         self.btn_restart = button(t("restart_btn"), "Primary")
+        self.btn_cookies = button(t("login_btn"), "Primary")
+        self.btn_cookies.clicked.connect(self.cookies_clicked)
+        self.btn_cookies.hide()
         self.btn_close = button("✕", "Icon", tooltip=t("close"))
         lay.addWidget(self.text, 1)
         lay.addWidget(self.btn_update)
         lay.addWidget(self.btn_restart)
+        lay.addWidget(self.btn_cookies)
         lay.addWidget(self.btn_close)
         self.btn_update.clicked.connect(self._update)
         self.btn_restart.clicked.connect(self.restart_clicked)
@@ -41,6 +46,7 @@ class UpdateBar(QFrame):
 
     def show_offer(self, err: str):
         self.mode = "offer"
+        self.btn_cookies.hide()
         self.text.setText(t("upd_offer", e=err))
         self.btn_update.setEnabled(True)
         self.btn_update.show()
@@ -54,6 +60,7 @@ class UpdateBar(QFrame):
 
     def show_restart(self, ver: str):
         self.mode = "restart"
+        self.btn_cookies.hide()
         self.text.setText(t("upd_restart_msg", v=ver))
         self.btn_update.hide()
         self.btn_restart.show()
@@ -67,16 +74,26 @@ class UpdateBar(QFrame):
             if self.mode == "app":
                 self.hide()
             return
-        if self.isVisible() and self.mode == "offer":
+        if self.isVisible() and self.mode in ("offer", "login"):
             return
         if au.state == ERROR and self.mode != "app":
             return  # jim tekshirish xatosi panelda ko'rsatilmaydi
         changed = au.state != self._app_state
         self._app_state = au.state
         self.mode = "app"
+        self.btn_cookies.hide()
         self.text.setText(au.text())
         self.btn_update.setVisible(au.state == AVAILABLE)
         self.btn_update.setEnabled(True)
         self.btn_restart.setVisible(au.state == READY)
         if changed:
             self.show()
+
+    def show_login(self, text: str):
+        """Video faqat akkaunt bilan ochiladi: kukilarni ulashni taklif qilish (faqat shu payt so'raladi)."""
+        self.mode = "login"
+        self.text.setText(text)
+        self.btn_update.hide()
+        self.btn_restart.hide()
+        self.btn_cookies.show()
+        self.show()

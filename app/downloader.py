@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
-from .errors import UserError, friendly, is_network, is_outdated, is_throttle
+from .errors import UserError, friendly, is_network, is_outdated, is_throttle, needs_login
 from .i18n import t
 from .models import (ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP,
                      ST_WAIT, Track)
@@ -640,6 +640,7 @@ class DownloadManager(QObject):
     batch_finished = Signal(str)
     history_changed = Signal()
     ytdlp_outdated = Signal(str)          # YouTube o'zgargan bo'lishi mumkin -> yangilashni taklif qilish
+    login_needed = Signal(str)            # video faqat akkaunt bilan ochiladi (nomi) -> kukilarni taklif qilish
     throttled = Signal(str, int)          # batch_id, yangi parallel soni
 
     def __init__(self, settings, history, processor=None, store=None):
@@ -1020,6 +1021,7 @@ class DownloadManager(QObject):
         width = max(2, len(str(total_numbered or 1)))
         gate = _Gate(b.parallel)
         outdated_sent = [False]
+        login_sent = [False]
 
         def handle(it: Item):
             attempt = 0
@@ -1093,6 +1095,9 @@ class DownloadManager(QObject):
                     if is_outdated(err) and not outdated_sent[0]:
                         outdated_sent[0] = True
                         self.ytdlp_outdated.emit(it.message)
+                    elif needs_login(err) and not login_sent[0]:
+                        login_sent[0] = True
+                        self.login_needed.emit(it.track.title or "")
                 return
 
         def worker():

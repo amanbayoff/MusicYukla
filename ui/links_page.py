@@ -8,7 +8,7 @@ from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout
 
 from app import media
-from app.errors import friendly
+from app.errors import friendly, needs_login
 from app.i18n import t
 
 from .async_util import run_async
@@ -184,6 +184,8 @@ class LinksPage(ScrollPage):
         if req != self._req:
             return
         self._errors.append(t("links_failed", url=url if len(url) < 70 else url[:67] + "…", e=friendly(err)))
+        if needs_login(err) and hasattr(self.ctx, "offer_login"):
+            self.ctx.offer_login(url)
         self._step()
 
     def _step(self):

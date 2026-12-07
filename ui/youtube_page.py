@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QMenu, QSlider
                                QVBoxLayout, QWidget)
 
 from app import media
-from app.errors import friendly
+from app.errors import friendly, needs_login
 from app.i18n import t
 from app.media import fmt_count, time_ago
 from app.paths import cache_dir
@@ -303,6 +303,8 @@ class VideoPlayer(QFrame):
     def _err(self, req, e):
         if req == self._req:
             self._show_msg(t("video_err", e=friendly(e)))
+            if needs_login(e) and hasattr(self.ctx, "offer_login"):
+                self.ctx.offer_login("")
 
     def _fallback_local(self):
         if self._fallback or not self._url:

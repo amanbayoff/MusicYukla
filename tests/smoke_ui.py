@@ -623,6 +623,34 @@ if os.name == "nt":
         except OSError:
             pass
 
+# ---------------- Kukilar faqat kerak bo'lganda (16-band): "akkaunt kerak" xatosidan keyin taklif
+
+
+ctx.settings.set("cookies_browser", "")
+ctx.login_offered = False
+win.update_bar.hide()
+check(not win.update_bar.isVisible(), "Kukilar: oddiy holatda hech narsa so'ralmaydi")
+ctx.manager.login_needed.emit("Yopiq qo'shiq")
+pump(50)
+check(win.update_bar.isVisible() and win.update_bar.mode == "login" and win.update_bar.btn_cookies.isVisible()
+      and "Yopiq qo'shiq" in win.update_bar.text.text(), "Kukilar: yopiq video -> 'Kukilarni ulash' taklifi")
+shot("42_login_offer")
+win.update_bar.btn_cookies.click()
+pump(100)
+check(win.stack.currentWidget() is win.settings_page and not win.update_bar.isVisible(),
+      "Kukilar: tugma sozlamalarga olib boradi")
+win.settings_page.cmb_cookies.hidePopup()
+ctx.manager.login_needed.emit("yana")
+pump(50)
+check(not win.update_bar.isVisible(), "Kukilar: taklif sessiyada bir marta")
+ctx.login_offered = False
+ctx.settings.set("cookies_browser", "firefox")
+ctx.manager.login_needed.emit("yana")
+pump(50)
+check(not win.update_bar.isVisible(), "Kukilar: allaqachon ulangan bo'lsa taklif yo'q")
+ctx.settings.set("cookies_browser", "")
+
+
 # ---------------- Dastur yangilanishi (15-band): tekshirish -> panel -> yuklash -> qayta ishga tushirish
 from ui.app_update import AVAILABLE, READY, AppUpdate  # noqa: E402
 from app.i18n import t  # noqa: E402
