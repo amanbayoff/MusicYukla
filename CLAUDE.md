@@ -32,6 +32,11 @@ set QT_QPA_PLATFORM=offscreen & set MUSICYUKLA_NO_FIRSTRUN=1 & .venv\Scripts\pyt
 dist\MusicYukla\MusicYukla.exe --selftest        (yonida selftest.txt, oxirida NATIJA: OK)
 .venv\Scripts\python.exe tests\real\rt_kill.py   (va rt_net, rt_pause, rt_restart, rt_youtube — tests\real\README.md)
 ```
+Bulut sessiyasida (Linux, "MusicYukla" muhiti `.venv` ni o'zi tayyorlaydi; .exe/selftest bu yerda yo'q):
+```
+.venv/bin/python -m pytest tests -q
+QT_QPA_PLATFORM=offscreen MUSICYUKLA_NO_FIRSTRUN=1 .venv/bin/python tests/smoke_ui.py
+```
 Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtiriladi, `MUSICYUKLA_RUN_KEY`).
 
 ## Ish qoidalari
