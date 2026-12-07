@@ -287,3 +287,25 @@ def test_controller_flow(tmp_path):
         time.sleep(0.01)
     assert au2.state == LATEST
     assert not AppUpdate(settings, supported=False).due()
+
+
+def test_fetch_info_falls_back_to_old_repo_name(monkeypatch):
+    import requests
+    urls = []
+
+    class R:
+        def __init__(self, url):
+            self.url = url
+
+        def raise_for_status(self):
+            if "YuklaPro" in self.url:
+                raise requests.HTTPError("404")
+
+        def json(self):
+            return {"version": "9.9.9", "files": {}, "setup": {"name": "S.exe", "size": 1, "sha256": "0"}}
+
+    monkeypatch.setattr(requests, "get", lambda url, timeout=0: urls.append(url) or R(url))
+    info = su.fetch_info()
+    assert len(urls) == 2 and "MusicYukla" in info["_releases"]
+    plan = su.make_plan(info, None)
+    assert plan.url == "https://github.com/amanbayoff/MusicYukla/releases/download/v9.9.9/S.exe"

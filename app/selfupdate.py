@@ -24,6 +24,8 @@ from .paths import APP_NAME, APP_VERSION
 
 REPO = "amanbayoff/YuklaPro"
 RELEASES = f"https://github.com/{REPO}/releases"
+# repo eski nomida (MusicYukla) bo'lsa ham ishlasin: GitHub nomi o'zgargan repoga o'zi yo'naltiradi, lekin teskarisiga emas
+MIRRORS = (RELEASES, "https://github.com/amanbayoff/MusicYukla/releases")
 MANIFEST = "manifest.json"
 UPDATE_JSON = "update.json"
 OLD_SUFFIX = ".old-update"
@@ -137,9 +139,18 @@ def writable(root: str) -> bool:
 def fetch_info(timeout: int = 20) -> dict:
     """Oxirgi relizning update.json fayli (GitHub "latest" yo'naltirishi, API limitisiz)."""
     import requests
-    r = requests.get(f"{RELEASES}/latest/download/{UPDATE_JSON}", timeout=timeout)
-    r.raise_for_status()
-    info = r.json()
+    last = None
+    for base in MIRRORS:
+        try:
+            r = requests.get(f"{base}/latest/download/{UPDATE_JSON}", timeout=timeout)
+            r.raise_for_status()
+            info = r.json()
+            info["_releases"] = base
+            break
+        except (requests.RequestException, ValueError) as e:
+            last = e
+    else:
+        raise last
     if not isinstance(info.get("files"), dict) or not info.get("version"):
         raise RuntimeError("update.json noto'g'ri")
     return info
@@ -153,6 +164,7 @@ class Plan:
     need: list[str] = field(default_factory=list)
     remove: list[str] = field(default_factory=list)
     files: dict = field(default_factory=dict)
+    releases: str = RELEASES
 
     @property
     def size(self) -> int:
@@ -160,10 +172,17 @@ class Plan:
 
     @property
     def url(self) -> str:
-        return f"{RELEASES}/download/v{self.version}/{self.asset['name']}"
+        return f"{self.releases}/download/v{self.version}/{self.asset['name']}"
 
 
 def make_plan(info: dict, root: str | None, portable: bool = False, can_write: bool | None = None) -> Plan | None:
+    plan = _make_plan(info, root, portable, can_write)
+    if plan is not None:
+        plan.releases = info.get("_releases") or RELEASES  # update.json qaysi manzildan olingan bo'lsa, o'sha yerdan
+    return plan
+
+
+def _make_plan(info: dict, root: str | None, portable: bool = False, can_write: bool | None = None) -> Plan | None:
     """Nimani yuklash kerak. Yangi versiya bo'lmasa None."""
     ver = str(info["version"])
     local = load_manifest(root) if root else None
