@@ -125,3 +125,6 @@ Sabab: bu kompyuterda Brave yopiq bo'lsa ham `Failed to decrypt with DPAPI` (App
 yuklash xato berardi. `app\cookies.py`: "cookies.txt fayli" varianti (har oqimga nusxa), "Tekshirish" (YouTube kukilari
 soni va hisobga kirilganmi), Chromium tanlanganda ogohlantirish, aniq xato xabari. Haqiqiy: Brave -> "encrypted",
 cookies.txt bilan YouTube yuklash OK. Versiya 1.1.1.
+
+### GitHub
+Yopiq repo: https://github.com/amanbayoff/MusicYukla (private), `main` tarmog'i. Har commitdan keyin `git push`.

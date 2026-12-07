@@ -26,7 +26,7 @@ GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` pay
 1. [Git](https://git-scm.com/download/win) va [Python 3.11+](https://www.python.org/downloads/) ni o'rnating
    ("Add python.exe to PATH" ni belgilang).
 2. Repo'ni yuklang (yopiq repo — GitHub hisobingizga kirgan bo'lishingiz kerak):
-   `git clone https://github.com/<hisob>/MusicYukla.git` va `cd MusicYukla`.
+   `git clone https://github.com/amanbayoff/MusicYukla.git` va `cd MusicYukla`.
 3. `build.bat` ni ishga tushiring. U hamma narsani o'zi yuklab oladi (kutubxonalar, ffmpeg, deno, Inno Setup) va
    `dist\MusicYukla-Setup-1.1.1.exe`, `dist\MusicYukla-Portable.exe` ni yig'adi (5–10 daqiqa, internet kerak).
 4. Tayyor: installerni o'rnating yoki portable .exe ni oching. Tekshirish: `MusicYukla.exe --selftest`.
