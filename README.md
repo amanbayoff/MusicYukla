@@ -48,6 +48,7 @@ Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqa
    `v1.1.2` relizini yaratadi (Setup + Portable + SHA256SUMS.txt). O'z izohingiz bilan: `-Notes izoh.md`.
 
 Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqat ruxsati borlar ko'radi).
+Yangi reliz GitHub'ning o'zida: Actions -> "Release" -> "Run workflow" (versiya `app\paths.py` dan olinadi).
 
 ## Foydalanish
 

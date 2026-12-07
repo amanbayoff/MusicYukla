@@ -4,7 +4,7 @@
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.1.1).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.1.2).
 
 ## Papkalar va asosiy fayllar
 - `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
@@ -39,7 +39,9 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Interfeys matnlari faqat o'zbek va rus tilida, faqat `app\i18n.py` orqali. Dizayn: mavjud uslub, qorong'i/yorug' mavzu.
 - Har yangi funksiyaga test.
 - Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
-- Reliz: versiyani oshir -> commit + push -> `tools\release.ps1` (build, selftest, GitHub Release v<versiya>).
+- Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) -> commit + push -> GitHub Actions "Release" (Run workflow
+  yoki `v<versiya>` tegini push) Windows serverda yig'adi, selftest qiladi va GitHub Release chiqaradi.
+  Qo'lda (o'z kompyuterda): `tools\release.ps1`.
 
 ## Ma'lum muammolar va cheklovlar
 - YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\MusicYukla\ytdlp\`).

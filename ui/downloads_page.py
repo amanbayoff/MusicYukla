@@ -6,7 +6,7 @@ import os
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
                                QProgressBar, QStackedWidget, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -200,6 +200,17 @@ class DownloadsPage(ScrollPage):
         for b in (self.btn_folder, self.btn_clear_hist):
             tabs.addWidget(b)
         self.lay.addLayout(tabs)
+        # yuklash papkasi: shu yerning o'zida o'zgartirish mumkin
+        drow = QHBoxLayout()
+        drow.addWidget(label(t("s_folder") + ":", "Muted"))
+        self.dir_label = label("", "Small")
+        self.dir_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        drow.addWidget(self.dir_label, 1)
+        self.btn_change_dir = button(t("change_folder"), None, "folder")
+        self.btn_change_dir.clicked.connect(lambda: self.set_dir())
+        drow.addWidget(self.btn_change_dir)
+        self.lay.addLayout(drow)
+        self._show_dir()
         # navbat amallari alohida qatorda (bitta qatorga sig'maydi va sahifani kengaytirib yuboradi)
         self.qactions = QWidget()
         qa = QHBoxLayout(self.qactions)
@@ -257,6 +268,27 @@ class DownloadsPage(ScrollPage):
         d = self.manager.out_dir()
         os.makedirs(d, exist_ok=True)
         return d
+
+    def _show_dir(self):
+        d = self.manager.out_dir()
+        self.dir_label.setText(d)
+        self.dir_label.setToolTip(d)
+
+    def set_dir(self, d: str | None = None):
+        """Yuklash papkasini o'zgartirish (d berilmasa - tanlash oynasi). Yangi yuklashlarga ta'sir qiladi."""
+        if d is None:
+            d = QFileDialog.getExistingDirectory(self, t("s_folder"), self.manager.out_dir())
+        if not d:
+            return
+        self.ctx.settings.set("download_dir", os.path.normpath(d))
+        self._show_dir()
+        sp = getattr(self.ctx, "settings_page", None)
+        if sp is not None and hasattr(sp, "ed_dir"):
+            sp.ed_dir.setText(self.manager.out_dir())
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._show_dir()  # sozlamalarda o'zgargan bo'lishi mumkin
 
     def _tab(self, i):
         self.stack.setCurrentIndex(i)
