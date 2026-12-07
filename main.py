@@ -84,6 +84,9 @@ def main() -> int:
     ctx.theme = ThemeManager(app, ctx.settings)
     ctx.ytdlp_source = ytdlp_source
     ctx.window = None
+    from ui.app_update import AppUpdate
+    ctx.app_update = AppUpdate(ctx.settings)
+    ctx.relaunch_args = None  # dastur yangilanishi qo'llangach qayta ochish buyrug'i
 
     from ui.main_window import SETTINGS, MainWindow
 
@@ -120,6 +123,14 @@ def main() -> int:
     def restart():
         """Ilovani yangidan ochadi (yangilangan yt-dlp faqat ishga tushishda ulanadi)."""
         prog, args = restart_command(sys.argv, getattr(sys, "frozen", False), sys.executable)
+        if ctx.app_update.staged:
+            # yangi versiya tayyor: fayllar dastur yopilgach almashtiriladi va o'shanda qayta ochiladi
+            ctx.relaunch_args = args
+            ctx.manager.shutdown()
+            ctx.window._force_close = True
+            ctx.window.close()
+            app.quit()
+            return
         if perform_restart(ctx.manager, _start_detached, prog, args):
             ctx.window._force_close = True
             ctx.window.close()
@@ -130,6 +141,8 @@ def main() -> int:
     def auto_check():
         """Har 24 soatda jim tekshirish (ilova ochiq turganida ham)."""
         s = ctx.settings
+        if ctx.app_update.due():
+            ctx.app_update.check(silent=True)
         if not s.get("check_ytdlp_on_start") or ctx.ytdlp_pending:
             return
         if time.time() - float(s.get("ytdlp_last_check") or 0) >= CHECK_INTERVAL:
@@ -151,7 +164,37 @@ def main() -> int:
         ctx.check_timer.setInterval(3600 * 1000)  # har soatda: 24 soat o'tganmi?
         ctx.check_timer.timeout.connect(auto_check)
         ctx.check_timer.start()
-    return app.exec()
+    if getattr(sys, "frozen", False):  # oldingi yangilanishdan qolgan eski fayllar (eski jarayon yopilgach)
+        QTimer.singleShot(5000, _cleanup_update)
+    rc = app.exec()
+    if ctx.app_update.staged:
+        finish_update(ctx.app_update.staged, ctx.relaunch_args)  # qaytmaydi
+    return rc
+
+
+def _cleanup_update():
+    from app import selfupdate
+    try:
+        selfupdate.cleanup(selfupdate.install_dir(), sys.executable if selfupdate.is_portable() else None)
+    except OSError:
+        pass
+
+
+def finish_update(staged: str, relaunch_args, exit_=os._exit):
+    """Tayyor yangilanishni qo'llash (fayllar almashtiriladi) va jarayonni darhol tugatish:
+    exe almashgach Python yangi modul import qila olmaydi, shuning uchun hamma narsa oldindan import qilingan."""
+    import subprocess  # noqa: F401 - selfupdate.finish ichida kerak, almashtirishdan oldin yuklanadi
+    from app import selfupdate
+    from app.paths import data_dir
+    log = os.path.join(data_dir(), "error.log")
+    res = selfupdate.finish(staged, sys.executable, relaunch_args)
+    if res not in ("ok", "installer"):
+        try:
+            with open(log, "a", encoding="utf-8") as f:
+                f.write(f"Yangilanish qo'llanmadi: {res}\n")
+        except OSError:
+            pass
+    exit_(0)
 
 
 CHECK_INTERVAL = 24 * 3600

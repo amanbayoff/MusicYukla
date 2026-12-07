@@ -190,6 +190,26 @@ class SettingsPage(ScrollPage):
         self.lay.addLayout(row2)
         self.lay.addWidget(cb_start)
         self.lay.addWidget(hsep())
+
+        # dastur yangilanishi (faqat o'zgargan fayllar yuklanadi)
+        self.lay.addWidget(label(t("s_app_update"), "H2"))
+        self.lay.addWidget(label(t("app_ver", v=APP_VERSION), "Muted"))
+        self.btn_app = button("", "Primary", "download")
+        self.btn_app.clicked.connect(self._app_clicked)
+        self.lbl_app = label("", "Muted", wrap=True)
+        row3 = QHBoxLayout()
+        row3.addWidget(self.btn_app)
+        row3.addWidget(self.lbl_app, 1)
+        self.lay.addLayout(row3)
+        cb_app = QCheckBox(t("app_check_auto"))
+        cb_app.setChecked(bool(s.get("check_app_update")))
+        cb_app.toggled.connect(lambda on: s.set("check_app_update", bool(on)))
+        self.lay.addWidget(cb_app)
+        self.app_update = getattr(ctx.app_ctx, "app_update", None)
+        if self.app_update is not None:
+            self.app_update.changed.connect(self._app_changed)
+        self._app_changed()
+        self.lay.addWidget(hsep())
         self.lay.addWidget(label(f"{APP_NAME} {APP_VERSION} · Python · PySide6 · yt-dlp · ytmusicapi · ffmpeg · mutagen",
                                  "Small"))
         self.lay.addStretch(1)
@@ -374,6 +394,29 @@ class SettingsPage(ScrollPage):
                 pass
 
         run_async(updater.update, on_done=done, on_error=fail, on_progress=prog)
+
+    def _app_changed(self):
+        from .app_update import AVAILABLE, CHECKING, DOWNLOADING, READY
+        au = self.app_update
+        state = au.state if au else ""
+        if state == AVAILABLE:
+            self.btn_app.setText(t("upd_btn"))
+        elif state == READY:
+            self.btn_app.setText(t("restart_btn"))
+        else:
+            self.btn_app.setText(t("app_check"))
+        self.btn_app.setEnabled(bool(au and au.supported) and state not in (CHECKING, DOWNLOADING))
+        self.lbl_app.setText(au.text() if au else t("app_dev"))
+
+    def _app_clicked(self):
+        from .app_update import AVAILABLE, READY
+        au = self.app_update
+        if au.state == AVAILABLE:
+            au.download()
+        elif au.state == READY:
+            self.ctx.restart_app()
+        else:
+            au.check(silent=False)
 
     def _show_pending(self, ver: str):
         self.lbl_upd.setText(t("upd_restart_msg", v=ver))

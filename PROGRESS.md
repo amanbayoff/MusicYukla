@@ -151,3 +151,14 @@ smoke_ui 99/99. Haqiqiy uxlatish/o'chirish faqat soxta runner bilan sinalgan (Wi
 `CHANGELOG.md` + `tools/release_notes.py`: Release tavsifi changelog'dan (yuklab olish yo'riqnomasi + versiya
 bo'limi). `release-notes.yml`: CHANGELOG o'zgarsa mavjud relizlar tavsifi yangilanadi. Test: joriy versiya uchun
 CHANGELOG bo'limi bo'lishi shart. pytest 82/4 skip.
+
+### 15 [x]
+1.3.0, dastur ichidagi delta yangilanish. `app\selfupdate.py`: `manifest.json` (har fayl SHA256, build.bat yozadi),
+relizda `update.json` + `MusicYukla-patch-from-<eski>.zip` (oxirgi 5 relizdan, `tools\make_update.py`). Ilova faqat
+o'zgargan fayllarni yuklaydi, xeshni tekshiradi, `%LOCALAPPDATA%\MusicYukla\update\` ga tayyorlaydi; dastur yopilganda
+(app.exec() dan keyin, import yo'q) eski fayllar `.old-update` ga qayta nomlanadi, yangilari qo'yiladi, xatoda orqaga
+qaytariladi, keyin `os._exit`; `.old-update` keyingi ochilishda o'chadi. Patch mos kelmasa/papkaga yozib bo'lmasa ->
+Setup `/SILENT /RELAUNCH`; portable -> yangi Portable.exe. CI: ffmpeg/deno `deps` relizida (o'zgarmas), Python 3.12.10,
+PySide6/pyinstaller aniq versiya (aks holda har patch ~100 MB). UI: Sozlamalar bo'limi + yuqori panel (`ui\app_update.py`).
+Testlar (Linux offscreen): pytest 94/4 skip, smoke_ui 106/106. Windows'da (ishlab turgan exe/DLL ni qayta nomlash,
+jim installer, /RELAUNCH) hali sinalmagan; haqiqiy delta birinchi marta 1.3.0 -> keyingi versiyada ishlaydi.

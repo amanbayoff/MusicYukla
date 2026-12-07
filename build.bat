@@ -38,10 +38,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='
 if not exist "bin\deno.exe" echo   OGOHLANTIRISH: deno yuklanmadi. .exe usiz ham yig'iladi, lekin ba'zi videolar yuklanmasligi mumkin.
 :denook
 
+for /f "usebackq delims=" %%v in (`python -c "from app.paths import APP_VERSION; print(APP_VERSION)"`) do set "APPVER=%%v"
 echo [4/5] PyInstaller: dist\MusicYukla\ va dist\MusicYukla-Portable.exe yig'ilmoqda...
 rem eski 1.0.0 dagi bitta fayl nomi chalkashtirmasin
 if exist "dist\MusicYukla.exe" del /q "dist\MusicYukla.exe"
 pyinstaller --noconfirm --clean MusicYukla.spec
+if errorlevel 1 goto :err
+rem manifest.json: har faylning SHA256 - ilova ichidagi yangilanish faqat o'zgarganlarini yuklaydi
+python tools\make_update.py manifest dist\MusicYukla %APPVER%
 if errorlevel 1 goto :err
 
 echo.
@@ -49,7 +53,6 @@ echo TAYYOR: %cd%\dist\MusicYukla\MusicYukla.exe  (papka - installer uchun)
 echo TAYYOR: %cd%\dist\MusicYukla-Portable.exe  (bitta fayl - istalgan kompyuterga ko'chirib ishga tushirish mumkin)
 
 echo [5/5] Inno Setup: o'rnatuvchi (installer) yig'ilmoqda...
-for /f "usebackq delims=" %%v in (`python -c "from app.paths import APP_VERSION; print(APP_VERSION)"`) do set "APPVER=%%v"
 call :findiscc
 if not defined ISCC (
     where winget >nul 2>nul && winget install -e --id JRSoftware.InnoSetup --silent --accept-package-agreements --accept-source-agreements

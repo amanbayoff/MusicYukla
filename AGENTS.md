@@ -4,7 +4,7 @@
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.2.0).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.3.0).
 
 ## Papkalar va asosiy fayllar
 - `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
@@ -13,6 +13,8 @@ Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1
 - `app\queue_store.py` — `%APPDATA%\MusicYukla\queue.json` (atomik), chala fayllar `%LOCALAPPDATA%\MusicYukla\partial`.
 - `app\errors.py` — xato tasnifi: `is_network`, `is_throttle`, `is_outdated`, `friendly`.
 - `app\power.py` — hammasi yuklangach uxlatish/o'chirish.
+- `app\selfupdate.py` — dastur ichidagi delta yangilanish (manifest.json, patch, fayllarni almashtirish);
+  `ui\app_update.py` holati, `tools\make_update.py` relizda update.json va patch'larni yasaydi.
 - `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
   `autostart.py` (HKCU Run), `i18n.py` (barcha matnlar uz/ru), `models.py`, `textutil.py`, `paths.py`.
 - `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `youtube_page.py`, `notifier.py`...

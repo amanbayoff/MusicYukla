@@ -27,7 +27,8 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          # aniq versiya: python312.dll va standart kutubxona har relizda o'zgarmasin (patch kichik bo'ladi)
+          python-version: "3.12.10"
 
       - name: Versiya
         id: ver
@@ -71,6 +72,27 @@ jobs:
           Write-Host "ISCC: $($iscc.FullName)"
           $iscc.DirectoryName >> $env:GITHUB_PATH
 
+      - name: ffmpeg va deno (o'zgarmas nusxa)
+        id: deps
+        if: steps.ver.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Har relizda "latest" ffmpeg/deno olinsa, ~100 MB fayl o'zgaradi va yangilanish patch'i katta bo'ladi.
+        # Shuning uchun ular "deps" relizida saqlanadi. Yangilash uchun: "deps" relizini o'chiring.
+        run: |
+          gh release download deps -p bin.zip -D . 2>$null
+          if ($LASTEXITCODE -eq 0 -and (Test-Path bin.zip)) {
+            Expand-Archive -Force bin.zip bin
+            Remove-Item bin.zip
+            Write-Host "bin\ deps relizidan olindi"
+            "fresh=false" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Host "deps relizi yo'q: build.bat ffmpeg/deno ni yuklaydi"
+            "fresh=true" >> $env:GITHUB_OUTPUT
+          }
+          $global:LASTEXITCODE = 0
+
       - name: Yig'ish (build.bat)
         if: steps.ver.outputs.skip != 'true'
         shell: cmd
@@ -90,6 +112,34 @@ jobs:
           $res = Get-Content dist\MusicYukla\selftest.txt -Encoding utf8 | Select-Object -Last 1
           if ($p.ExitCode -ne 0 -or $res -ne "NATIJA: OK") { throw "Selftest o'tmadi: $res" }
 
+      - name: deps relizini saqlash
+        if: steps.ver.outputs.skip != 'true' && steps.deps.outputs.fresh == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Compress-Archive -Path bin\* -DestinationPath dist\bin.zip -Force
+          gh release create deps dist\bin.zip --prerelease --latest=false --title "Yig'ish bog'liqliklari (ffmpeg, deno)" `
+            --notes "Release workflow shu ffmpeg/deno nusxasini ishlatadi (yangilanish patch'lari kichik bo'lishi uchun). Yangilash uchun bu relizni o'chiring."
+          Remove-Item dist\bin.zip
+
+      - name: Yangilanish fayllari (update.json, patch'lar)
+        if: steps.ver.outputs.skip != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force old | Out-Null
+          $tags = gh release list --limit 20 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease | not) | .tagName'
+          foreach ($t in $tags) {
+            if ($t -eq "${{ steps.ver.outputs.tag }}") { continue }
+            gh release download $t -p update.json -O "old\$t.json" 2>$null
+            if ($LASTEXITCODE -eq 0) { Write-Host "${t}: update.json bor" }
+          }
+          $global:LASTEXITCODE = 0
+          python tools/make_update.py release --dist dist --version ${{ steps.ver.outputs.ver }} --old old
+          if ($LASTEXITCODE -ne 0) { throw "update.json yasalmadi" }
+
       - name: GitHub Release
         if: steps.ver.outputs.skip != 'true'
         shell: pwsh
@@ -107,6 +157,7 @@ jobs:
           python tools/release_notes.py $ver --out dist\NOTES.md
           if ($LASTEXITCODE -eq 0) { $noteArgs = @("--notes-file", "dist\NOTES.md") }
           else { Write-Host "::warning::CHANGELOG.md da $ver bo'limi yo'q"; $noteArgs = @("--generate-notes") }
-          gh release create $tag $setup $portable dist\SHA256SUMS.txt --target $env:GITHUB_SHA --title "MusicYukla $ver" --latest @noteArgs
+          $patches = @(Get-ChildItem dist -Filter "MusicYukla-patch-from-*.zip" | ForEach-Object { $_.FullName })
+          gh release create $tag $setup $portable dist\SHA256SUMS.txt dist\update.json @patches --target $env:GITHUB_SHA --title "MusicYukla $ver" --latest @noteArgs
           if ($LASTEXITCODE -ne 0) { throw "Reliz yaratilmadi" }
           gh release view $tag --json url --jq .url

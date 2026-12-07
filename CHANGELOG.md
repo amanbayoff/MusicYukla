@@ -4,6 +4,21 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.3.0 — 2026-12-07
+
+### Yangi
+- **Dastur o'zini yangilaydi** (Sozlamalar → "Dastur yangilanishi"): yangi versiya bor-yo'qligini tekshiradi
+  (avtomatik, kuniga bir marta yoki "Yangilanishni tekshirish" tugmasi). Butun dastur emas, **faqat o'zgargan
+  fayllar** yuklanadi — odatda bir necha MB. Yangilanish dastur qayta ishga tushirilganda (yoki yopilganda)
+  o'rnatiladi; navbat va chala yuklashlar saqlanadi.
+- Agar kichik yangilanish mos kelmasa (bir necha versiya o'tkazib yuborilgan, fayllar buzilgan yoki dastur
+  administrator huquqi bilan o'rnatilgan), to'liq o'rnatuvchi o'zi yuklanadi va jim o'rnatiladi.
+  Ko'chma (Portable) versiya yangi `.exe` ni to'liq yuklaydi.
+
+### Ma'lum cheklovlar
+- Kichik (faqat o'zgargan fayllar) yangilanish 1.3.0 dan keyingi versiyalardan boshlab ishlaydi. 1.2.0 va undan
+  eskisidan 1.3.0 ga o'tish uchun o'rnatuvchini bir marta qo'lda yuklab oling.
+
 ## 1.2.0 — 2026-12-07
 
 ### Yangi

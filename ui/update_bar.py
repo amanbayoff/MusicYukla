@@ -1,4 +1,5 @@
-"""Sahifalar ustidagi yt-dlp xabar paneli: "Yangilash" taklifi yoki "Qayta ishga tushirish"."""
+"""Sahifalar ustidagi xabar paneli: yt-dlp yoki dastur yangilanishi - "Yangilash" taklifi,
+yuklanish foizi yoki "Qayta ishga tushirish"."""
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
@@ -11,6 +12,7 @@ from .widgets import button, label
 
 class UpdateBar(QFrame):
     update_clicked = Signal()
+    app_update_clicked = Signal()
     restart_clicked = Signal()
 
     def __init__(self, parent=None):
@@ -27,11 +29,15 @@ class UpdateBar(QFrame):
         lay.addWidget(self.btn_update)
         lay.addWidget(self.btn_restart)
         lay.addWidget(self.btn_close)
-        self.btn_update.clicked.connect(self.update_clicked)
+        self.btn_update.clicked.connect(self._update)
         self.btn_restart.clicked.connect(self.restart_clicked)
         self.btn_close.clicked.connect(self.hide)
         self.mode = ""
+        self._app_state = ""
         self.hide()
+
+    def _update(self):
+        (self.app_update_clicked if self.mode == "app" else self.update_clicked).emit()
 
     def show_offer(self, err: str):
         self.mode = "offer"
@@ -52,3 +58,25 @@ class UpdateBar(QFrame):
         self.btn_update.hide()
         self.btn_restart.show()
         self.show()
+
+    def show_app(self, au):
+        """Dastur yangilanishi (ui.app_update.AppUpdate). Holat o'zgarganda qayta ko'rinadi (✕ dan keyin ham),
+        yt-dlp taklifi ochiq bo'lsa uni yopmaydi."""
+        from .app_update import AVAILABLE, DOWNLOADING, ERROR, READY
+        if au.state not in (AVAILABLE, DOWNLOADING, READY, ERROR):
+            if self.mode == "app":
+                self.hide()
+            return
+        if self.isVisible() and self.mode == "offer":
+            return
+        if au.state == ERROR and self.mode != "app":
+            return  # jim tekshirish xatosi panelda ko'rsatilmaydi
+        changed = au.state != self._app_state
+        self._app_state = au.state
+        self.mode = "app"
+        self.text.setText(au.text())
+        self.btn_update.setVisible(au.state == AVAILABLE)
+        self.btn_update.setEnabled(True)
+        self.btn_restart.setVisible(au.state == READY)
+        if changed:
+            self.show()

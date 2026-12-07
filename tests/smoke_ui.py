@@ -623,6 +623,54 @@ if os.name == "nt":
         except OSError:
             pass
 
+# ---------------- Dastur yangilanishi (15-band): tekshirish -> panel -> yuklash -> qayta ishga tushirish
+from ui.app_update import AVAILABLE, READY, AppUpdate  # noqa: E402
+from app.i18n import t  # noqa: E402
+
+check(win.settings_page.lbl_app.text() == t("app_dev") and not win.settings_page.btn_app.isEnabled(),
+      "Yangilanish: .py da ishga tushganda o'chiq")
+_upd_info = {"version": "99.0.0", "files": {}, "patches": {},
+             "setup": {"name": "MusicYukla-Setup-99.0.0.exe", "size": 5_200_000, "sha256": "0" * 64}}
+_staged = []
+
+
+def _fake_stage(plan, root, progress=None):
+    progress(50)
+    _staged.append(plan.mode)
+    return TMP
+
+
+ctx.app_update = AppUpdate(ctx.settings, supported=True, fetch=lambda: _upd_info, stage=_fake_stage,
+                           plan_args=lambda: (None, False))
+win._force_close = True
+win.close()
+win = MainWindow(ctx)
+ctx.window = win
+win.resize(1366, 860)
+win.show()
+pump(100)
+_sp = win.settings_page
+check(_sp.btn_app.isEnabled() and _sp.btn_app.text() == t("app_check"), "Yangilanish: 'Tekshirish' tugmasi")
+_sp.btn_app.click()
+wait(lambda: ctx.app_update.state == AVAILABLE, name="app update check")
+pump(50)
+check(win.update_bar.isVisible() and win.update_bar.mode == "app" and win.update_bar.btn_update.isVisible()
+      and "99.0.0" in win.update_bar.text.text() and "5.2" in win.update_bar.text.text(),
+      "Yangilanish: panelda yangi versiya va hajmi")
+check(_sp.btn_app.text() == t("upd_btn"), "Yangilanish: sozlamalarda 'Yangilash'")
+shot("40_app_update_offer")
+win.update_bar.btn_update.click()
+wait(lambda: ctx.app_update.state == READY, name="app update stage")
+pump(50)
+check(_staged == ["full"] and win.update_bar.btn_restart.isVisible() and not win.update_bar.btn_update.isVisible(),
+      "Yangilanish: yuklangach 'Qayta ishga tushirish'")
+check(_sp.btn_app.text() == t("restart_btn"), "Yangilanish: sozlamalarda ham 'Qayta ishga tushirish'")
+shot("41_app_update_ready")
+restarted.clear()
+_sp.btn_app.click()
+pump(50)
+check(restarted == [1], "Yangilanish: tugma qayta ishga tushiradi")
+
 print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
 win._force_close = True
 win.close()

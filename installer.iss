@@ -3,7 +3,7 @@
 
 #define AppName "MusicYukla"
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.3.0"
 #endif
 
 [Setup]
@@ -56,6 +56,21 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppName}.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; dastur ichidagi yangilanish (to'liq installer, /SILENT /RELAUNCH): tugagach dastur qayta ochiladi
+Filename: "{app}\{#AppName}.exe"; Parameters: "--resume"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
 
 [UninstallDelete]
 Type: files; Name: "{app}\selftest.txt"
+; dastur ichidagi yangilanish qo'shgan (installer bilmaydigan) fayllar ham o'chsin
+Type: filesandordirs; Name: "{app}\_internal"
+Type: files; Name: "{app}\*.old-update"
+Type: files; Name: "{app}\manifest.json"
+
+[Code]
+function RelaunchRequested(): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 1 to ParamCount do
+    if CompareText(ParamStr(i), '/RELAUNCH') = 0 then Result := True;
+end;

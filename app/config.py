@@ -34,6 +34,8 @@ DEFAULTS = {
     "first_run_done": False,
     "check_ytdlp_on_start": True,  # avtomatik jim tekshirish (har 24 soatda, ilova ochiq bo'lsa ham)
     "ytdlp_last_check": 0.0,
+    "check_app_update": True,     # dastur yangilanishini avtomatik tekshirish (har 24 soatda, jim)
+    "app_update_last_check": 0.0,
     "auto_resume": True,          # ochilganda tugallanmagan yuklashlar o'zi davom etadi
     "autostart": False,           # Windows bilan birga (kichraytirilgan) ishga tushish
     "normalize": True,            # ovozni tenglash (loudnorm -14 LUFS), faqat audio yuklashlarga

@@ -1,6 +1,7 @@
-PySide6>=6.6
+# aniq versiya: Qt DLL'lari (~100 MB) har relizda o'zgarmasin -> yangilanish patch'i kichik
+PySide6==6.12.1
 ytmusicapi>=1.10
 yt-dlp[default]>=2025.11.12
 mutagen>=1.47
 requests>=2.31
-pyinstaller>=6.10
+pyinstaller==6.22.3

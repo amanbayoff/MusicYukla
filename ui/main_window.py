@@ -154,6 +154,11 @@ class MainWindow(QMainWindow):
         self.update_bar.restart_clicked.connect(self.restart_app)
         if getattr(app_ctx, "ytdlp_pending", ""):
             self.update_bar.show_restart(app_ctx.ytdlp_pending)
+        au = getattr(app_ctx, "app_update", None)
+        if au is not None:
+            self.update_bar.app_update_clicked.connect(au.download)
+            au.changed.connect(self._on_app_update)
+            self._on_app_update()
 
         self._theme_changed()
         self.show_page(HOME)
@@ -452,6 +457,10 @@ class MainWindow(QMainWindow):
         elif not getattr(self.app_ctx, "ytdlp_offered", False):
             self.app_ctx.ytdlp_offered = True
             self.update_bar.show_offer(err)
+
+    def _on_app_update(self):
+        if getattr(self.app_ctx, "window", self) is self or self.isVisible():
+            self.update_bar.show_app(self.app_ctx.app_update)
 
     def ytdlp_updated(self, ver: str):
         """Yangi yt-dlp yuklandi: u faqat qayta ishga tushganda ulanadi."""
