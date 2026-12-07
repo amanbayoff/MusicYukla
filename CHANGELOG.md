@@ -4,6 +4,12 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.6.1 — 2026-12-07
+
+### Tuzatildi
+- **"Muammo haqida xabar" endi haqiqatan yuboriladi.** 1.6.0 da yuborilgan xabarlar kompyuterda saqlanib turgan
+  edi - yangilangandan keyin ular ham o'zi yuboriladi (dastur ochilgandan taxminan 20 soniya o'tib).
+
 ## 1.6.0 — 2026-12-07
 
 ### Yangi

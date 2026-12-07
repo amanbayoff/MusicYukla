@@ -292,3 +292,7 @@ playlistlar bilan to'ldiriladi (4 tagacha). `YTM.trending()`: `YTMusic(location=
 playlisti + new_videos (40 ta); UZ (location qo'llab-quvvatlanmaydi) va xatoda - yil bilan playlist qidiruvi.
 Haqiqiy YouTube Music javoblari bulutda sinalmagan (tarmoq yopiq) - soxta API bilan.
 pytest 162/6 skip, smoke 203/203.
+
+### 29 [x]
+1.6.1: REPORTS_TOKEN secret qo'shildi -> token relizga kiradi (selftest "hisobot tokeni: bor"). 1.6.0 dagi
+navbatdagi xabarlar `flush_outbox` bilan yuboriladi. Hisobotlar: hozircha yo'q.
