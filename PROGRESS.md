@@ -128,3 +128,8 @@ cookies.txt bilan YouTube yuklash OK. Versiya 1.1.1.
 
 ### GitHub
 Yopiq repo: https://github.com/amanbayoff/MusicYukla (private), `main` tarmog'i. Har commitdan keyin `git push`.
+
+### 11 [x]
+"Yuklashlar" sahifasida yuklash papkasi ko'rsatiladi va "Papkani o'zgartirish…" tugmasi bor (sozlamalardagi bilan
+bir xil `download_dir`; ikkala sahifa bir-birini yangilaydi). smoke_ui ga 6 ta tekshiruv. Versiya 1.1.2.
+Testlar Linux'da (offscreen): pytest 69 o'tdi/4 skip, smoke_ui 88/88. Windows yig'ish/selftest/reliz hali qilinmagan.

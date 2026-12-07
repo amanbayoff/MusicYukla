@@ -112,6 +112,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "hist_empty": {"uz": "Tarix bo'sh", "ru": "История пуста"},
     # sozlamalar
     "s_folder": {"uz": "Yuklash papkasi", "ru": "Папка загрузок"},
+    "change_folder": {"uz": "Papkani o'zgartirish…", "ru": "Изменить папку…"},
     "s_choose": {"uz": "Tanlash…", "ru": "Выбрать…"},
     "s_language": {"uz": "Til", "ru": "Язык"},
     "s_theme": {"uz": "Mavzu", "ru": "Тема"},
