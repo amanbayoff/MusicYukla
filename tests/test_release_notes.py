@@ -29,7 +29,7 @@ Kirish matni.
 def test_sections_and_unwrap():
     assert list(rn.sections(SAMPLE)) == ["2.0.0", "1.9.0"]
     n = rn.notes("2.0.0", SAMPLE)
-    assert n.startswith("## MusicYukla 2.0.0") and "MusicYukla-Setup-2.0.0.exe" in n
+    assert n.startswith("## YuklaPro 2.0.0") and "YuklaPro-Setup-2.0.0.exe" in n
     assert "- Birinchi band, uzun qator davomi shu yerda." in n
     assert "1.9.0" not in n.split("### Yangi")[1]
     assert rn.notes("3.0.0", SAMPLE) is None
@@ -45,7 +45,7 @@ def test_cli_out_file(tmp_path):
     out = tmp_path / "n.md"
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "release_notes.py"), APP_VERSION,
                         "--out", str(out)])
-    assert r.returncode == 0 and out.read_text(encoding="utf-8").startswith(f"## MusicYukla {APP_VERSION}")
+    assert r.returncode == 0 and out.read_text(encoding="utf-8").startswith(f"## YuklaPro {APP_VERSION}")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "release_notes.py"), "0.0.1"],
                        capture_output=True)
     assert r.returncode == 1

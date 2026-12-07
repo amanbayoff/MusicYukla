@@ -4,6 +4,26 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.4.0 — 2026-12-07
+
+### O'zgardi
+- **Dastur nomi endi YuklaPro** va yangi ikonka. Sozlamalar, navbat, tarix va yuklangan fayllar joyida qoladi
+  (eski papkalar avtomatik ko'chiriladi). Bu yangilanish bir marta to'liq o'rnatuvchi bilan keladi (~130 MB),
+  keyingilari yana kichik bo'ladi.
+
+### Yangi
+- **"YouTube'ga kirish"** (Sozlamalar → YouTube hisobi): yopiq, yosh cheklovli yoki faqat obunachilar uchun
+  videolarni yuklash uchun. Tugma bosilganda kompyuteringizdagi brauzer ochiladi:
+  - **Firefox**: unda YouTube'ga kirgan bo'lsangiz, hech narsa qilish shart emas — kukilar darhol olinadi.
+  - **Chrome, Edge, Brave, Opera, Yandex**: brauzer YuklaPro uchun alohida oynada ochiladi, unda bir marta Google
+    hisobingizga kirasiz — dastur kukilarni o'zi oladi va oynani yopadi.
+  cookies.txt faylini qo'lda tayyorlash endi shart emas (xohlasangiz, "Qo'shimcha" bo'limida qoldi).
+- Yopiq video yuklanmasa, yuqoridagi panelda **"YouTube'ga kirish"** tugmasi chiqadi.
+
+### Ma'lum cheklovlar
+- Google ba'zan boshqariladigan brauzer oynasida kirishni rad etishi mumkin. Shunda Firefox'ni tanlang yoki
+  cookies.txt faylidan foydalaning.
+
 ## 1.3.1 — 2026-12-07
 
 ### Tuzatildi

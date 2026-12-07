@@ -5,8 +5,9 @@ import os
 import shutil
 import sys
 
-APP_NAME = "MusicYukla"
-APP_VERSION = "1.3.1"
+APP_NAME = "YuklaPro"
+LEGACY_NAME = "MusicYukla"  # 1.3.x gacha: sozlamalar shu papkalarda edi (migrate_legacy ko'chiradi)
+APP_VERSION = "1.4.0"
 
 
 def is_frozen() -> bool:
@@ -51,6 +52,65 @@ def find_tool(name: str) -> str | None:
         if os.path.isfile(cand):
             return cand
     return shutil.which(name)
+
+
+def asset(name: str) -> str:
+    return os.path.join(bundle_dir(), "assets", name)
+
+
+def _bases() -> list[str]:
+    out = []
+    for var, fallback in (("APPDATA", ".config"), ("LOCALAPPDATA", ".cache")):
+        out.append(os.environ.get(var) or os.path.join(os.path.expanduser("~"), fallback))
+    return out
+
+
+def _rewrite_json_paths(path: str, old: str, new: str) -> None:
+    """JSON ichidagi eski papka yo'llarini (navbatdagi chala fayllar, sozlamalar) yangisiga almashtiradi."""
+    import json
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return
+
+    def fix(v):
+        if isinstance(v, str):
+            return new + v[len(old):] if os.path.normcase(v[:len(old)]) == os.path.normcase(old) else v
+        if isinstance(v, list):
+            return [fix(x) for x in v]
+        if isinstance(v, dict):
+            return {k: fix(x) for k, x in v.items()}
+        return v
+
+    new_data = fix(data)
+    if new_data != data:
+        tmp = path + ".migrate"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(new_data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+
+
+def migrate_legacy() -> list[str]:
+    """MusicYukla -> YuklaPro: %APPDATA% va %LOCALAPPDATA% dagi papkalar ko'chiriladi (bir marta, yangisi yo'q bo'lsa).
+    Qaytaradi: ko'chirilgan papkalar."""
+    moved = []
+    for base in _bases():
+        old, new = os.path.join(base, LEGACY_NAME), os.path.join(base, APP_NAME)
+        if not os.path.isdir(old) or os.path.exists(new):
+            continue
+        try:
+            os.replace(old, new)
+        except OSError:
+            try:
+                shutil.copytree(old, new)
+            except OSError:
+                continue
+        moved.append(new)
+        for root in _bases():
+            for name in ("queue.json", "settings.json"):
+                _rewrite_json_paths(os.path.join(root, APP_NAME, name), old, new)
+    return moved
 
 
 def ytdlp_update_zip() -> str:

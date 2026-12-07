@@ -24,7 +24,7 @@ function Get-File([string]$Url, [string]$Out) {
 $sources = @()
 try {
     $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest" `
-        -Headers @{ "User-Agent" = "MusicYukla-build" } -TimeoutSec 30
+        -Headers @{ "User-Agent" = "YuklaPro-build" } -TimeoutSec 30
     $best = $rel.assets | Where-Object { $_.name -match '^ffmpeg-n(\d+)\.(\d+)-latest-win64-gpl-shared-[\d.]+\.zip$' } |
         Sort-Object { [int]($_.name -replace '^ffmpeg-n(\d+)\.(\d+).*', '$1') * 1000 + [int]($_.name -replace '^ffmpeg-n(\d+)\.(\d+).*', '$2') } |
         Select-Object -Last 1

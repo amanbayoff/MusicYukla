@@ -19,7 +19,7 @@ try:
     try:
         rc = p.wait(60)
     except subprocess.TimeoutExpired:
-        print("XATO: eski jarayon 120 s da chiqmadi"); print("jurnal:", open(log, encoding="utf-8").read() if os.path.exists(log) else "yo'q"); print("queue:", [(x["status"], x.get("live"), x.get("progress")) for x in e.items()], "parts:", e.parts()); print("error.log:", open(os.path.join(e.appdata, "MusicYukla", "error.log"), encoding="utf-8").read()[-2500:] if os.path.exists(os.path.join(e.appdata, "MusicYukla", "error.log")) else "yo'q"); time.sleep(12); st=os.path.join(e.appdata, "exit_stacks.txt"); print("JURNAL2:", open(log, encoding="utf-8").read()); print("STACKS:", open(st, encoding="utf-8").read()[:6000] if os.path.exists(st) else "yo'q"); print("files:", e.files()); kill_tree(p); raise
+        print("XATO: eski jarayon 120 s da chiqmadi"); print("jurnal:", open(log, encoding="utf-8").read() if os.path.exists(log) else "yo'q"); print("queue:", [(x["status"], x.get("live"), x.get("progress")) for x in e.items()], "parts:", e.parts()); print("error.log:", open(os.path.join(e.appdata, "YuklaPro", "error.log"), encoding="utf-8").read()[-2500:] if os.path.exists(os.path.join(e.appdata, "YuklaPro", "error.log")) else "yo'q"); time.sleep(12); st=os.path.join(e.appdata, "exit_stacks.txt"); print("JURNAL2:", open(log, encoding="utf-8").read()); print("STACKS:", open(st, encoding="utf-8").read()[:6000] if os.path.exists(st) else "yo'q"); print("files:", e.files()); kill_tree(p); raise
     print("eski jarayon chiqdi, kod", rc, "| jurnal:", [json.loads(l) for l in open(log, encoding="utf-8")])
     q = e.items()
     print("restartdan keyin queue.json:", [(x["status"], x.get("live")) for x in q], "| .part:", sorted(e.parts().values()))

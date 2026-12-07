@@ -102,14 +102,14 @@ jobs:
         if: steps.ver.outputs.skip != 'true'
         shell: pwsh
         run: |
-          $setup = "dist\MusicYukla-Setup-${{ steps.ver.outputs.ver }}.exe"
-          foreach ($f in $setup, "dist\MusicYukla-Portable.exe", "dist\MusicYukla\MusicYukla.exe") {
+          $setup = "dist\YuklaPro-Setup-${{ steps.ver.outputs.ver }}.exe"
+          foreach ($f in $setup, "dist\YuklaPro-Portable.exe", "dist\YuklaPro\YuklaPro.exe") {
             if (-not (Test-Path $f)) { throw "$f yig'ilmadi" }
           }
-          Remove-Item dist\MusicYukla\selftest.txt -ErrorAction SilentlyContinue
-          $p = Start-Process dist\MusicYukla\MusicYukla.exe -ArgumentList "--selftest" -PassThru -Wait
-          Get-Content dist\MusicYukla\selftest.txt -Encoding utf8
-          $res = Get-Content dist\MusicYukla\selftest.txt -Encoding utf8 | Select-Object -Last 1
+          Remove-Item dist\YuklaPro\selftest.txt -ErrorAction SilentlyContinue
+          $p = Start-Process dist\YuklaPro\YuklaPro.exe -ArgumentList "--selftest" -PassThru -Wait
+          Get-Content dist\YuklaPro\selftest.txt -Encoding utf8
+          $res = Get-Content dist\YuklaPro\selftest.txt -Encoding utf8 | Select-Object -Last 1
           if ($p.ExitCode -ne 0 -or $res -ne "NATIJA: OK") { throw "Selftest o'tmadi: $res" }
 
       - name: deps relizini saqlash
@@ -148,8 +148,8 @@ jobs:
         run: |
           $ver = "${{ steps.ver.outputs.ver }}"
           $tag = "${{ steps.ver.outputs.tag }}"
-          $setup = "dist\MusicYukla-Setup-$ver.exe"
-          $portable = "dist\MusicYukla-Portable.exe"
+          $setup = "dist\YuklaPro-Setup-$ver.exe"
+          $portable = "dist\YuklaPro-Portable.exe"
           Get-FileHash $setup, $portable -Algorithm SHA256 |
             ForEach-Object { "{0} *{1}" -f $_.Hash.ToLower(), (Split-Path $_.Path -Leaf) } |
             Set-Content dist\SHA256SUMS.txt -Encoding ascii
@@ -157,7 +157,7 @@ jobs:
           python tools/release_notes.py $ver --out dist\NOTES.md
           if ($LASTEXITCODE -eq 0) { $noteArgs = @("--notes-file", "dist\NOTES.md") }
           else { Write-Host "::warning::CHANGELOG.md da $ver bo'limi yo'q"; $noteArgs = @("--generate-notes") }
-          $patches = @(Get-ChildItem dist -Filter "MusicYukla-patch-from-*.zip" | ForEach-Object { $_.FullName })
-          gh release create $tag $setup $portable dist\SHA256SUMS.txt dist\update.json @patches --target $env:GITHUB_SHA --title "MusicYukla $ver" --latest @noteArgs
+          $patches = @(Get-ChildItem dist -Filter "YuklaPro-patch-from-*.zip" | ForEach-Object { $_.FullName })
+          gh release create $tag $setup $portable dist\SHA256SUMS.txt dist\update.json @patches --target $env:GITHUB_SHA --title "YuklaPro $ver" --latest @noteArgs
           if ($LASTEXITCODE -ne 0) { throw "Reliz yaratilmadi" }
           gh release view $tag --json url --jq .url

@@ -74,8 +74,8 @@ def _mgr(tmp_path, proc, qp, auto_resume=True):
 
 
 def test_restart_command_adds_resume_flag():
-    prog, args = main.restart_command(["C:/app/MusicYukla.exe", "--minimized", "--resume"], True, "C:/app/MusicYukla.exe")
-    assert prog == "C:/app/MusicYukla.exe" and args == ["--resume"]
+    prog, args = main.restart_command(["C:/app/YuklaPro.exe", "--minimized", "--resume"], True, "C:/app/YuklaPro.exe")
+    assert prog == "C:/app/YuklaPro.exe" and args == ["--resume"]
     prog, args = main.restart_command(["main.py", "--x"], False, "python.exe")
     assert prog == "python.exe" and args[0].endswith("main.py") and args[1:] == ["--x", "--resume"]
 

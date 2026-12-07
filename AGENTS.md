@@ -1,16 +1,16 @@
-# MusicYukla — AI yordamchilar uchun yo'riqnoma (AGENTS.md = CLAUDE.md, mazmuni bir xil)
+# YuklaPro — AI yordamchilar uchun yo'riqnoma (AGENTS.md = CLAUDE.md, mazmuni bir xil)
 
 ## Loyiha nima qiladi
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.3.1).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.4.0).
 
 ## Papkalar va asosiy fayllar
 - `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
 - `app\downloader.py` — navbat dvigateli (`DownloadManager`, `Item`, `Batch`), MP3/audio kodlash, loudnorm, teglar.
 - `app\media.py` — YouTube qidiruv, havola tahlili, video/audio/rasm yuklash (`process_media`).
-- `app\queue_store.py` — `%APPDATA%\MusicYukla\queue.json` (atomik), chala fayllar `%LOCALAPPDATA%\MusicYukla\partial`.
+- `app\queue_store.py` — `%APPDATA%\YuklaPro\queue.json` (atomik), chala fayllar `%LOCALAPPDATA%\YuklaPro\partial`.
 - `app\errors.py` — xato tasnifi: `is_network`, `is_throttle`, `is_outdated`, `friendly`.
 - `app\power.py` — hammasi yuklangach uxlatish/o'chirish.
 - `app\selfupdate.py` — dastur ichidagi delta yangilanish (manifest.json, patch, fayllarni almashtirish);
@@ -19,22 +19,22 @@ Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1
   `autostart.py` (HKCU Run), `i18n.py` (barcha matnlar uz/ru), `models.py`, `textutil.py`, `paths.py`.
 - `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `youtube_page.py`, `notifier.py`...
 - `tests\` — pytest + `smoke_ui.py`; `tests\real\` — haqiqiy jarayon sinovlari.
-- `tools\fetch_ffmpeg.ps1` — shared ffmpeg yuklash. `MusicYukla.spec` — PyInstaller. `installer.iss` — Inno Setup.
+- `tools\fetch_ffmpeg.ps1` — shared ffmpeg yuklash. `YuklaPro.spec` — PyInstaller. `installer.iss` — Inno Setup.
 - `PROGRESS.md` — ish jurnali va holat. `CHANGELOG.md` — versiyalar tarixi (GitHub Release tavsifi shundan,
   `tools\release_notes.py`; o'zgarsa `release-notes.yml` eski relizlarni ham yangilaydi).
 
 ## Yig'ish
-`build.bat`: venv + requirements -> `bin\` ga ffmpeg (shared) va deno -> PyInstaller (`dist\MusicYukla\` papka va
-`dist\MusicYukla-Portable.exe`) -> Inno Setup (`dist\MusicYukla-Setup-<versiya>.exe`; topilmasa winget bilan o'rnatadi).
+`build.bat`: venv + requirements -> `bin\` ga ffmpeg (shared) va deno -> PyInstaller (`dist\YuklaPro\` papka va
+`dist\YuklaPro-Portable.exe`) -> Inno Setup (`dist\YuklaPro-Setup-<versiya>.exe`; topilmasa winget bilan o'rnatadi).
 
 ## Testlar (har o'zgarishdan keyin)
 ```
 .venv\Scripts\python.exe -m pytest tests -q
 set QT_QPA_PLATFORM=offscreen & set MUSICYUKLA_NO_FIRSTRUN=1 & .venv\Scripts\python.exe tests\smoke_ui.py
-dist\MusicYukla\MusicYukla.exe --selftest        (yonida selftest.txt, oxirida NATIJA: OK)
+dist\YuklaPro\YuklaPro.exe --selftest        (yonida selftest.txt, oxirida NATIJA: OK)
 .venv\Scripts\python.exe tests\real\rt_kill.py   (va rt_net, rt_pause, rt_restart, rt_youtube — tests\real\README.md)
 ```
-Bulut sessiyasida (Linux, "MusicYukla" muhiti `.venv` ni o'zi tayyorlaydi; .exe/selftest bu yerda yo'q):
+Bulut sessiyasida (Linux, "YuklaPro" muhiti `.venv` ni o'zi tayyorlaydi; .exe/selftest bu yerda yo'q):
 ```
 .venv/bin/python -m pytest tests -q
 QT_QPA_PLATFORM=offscreen MUSICYUKLA_NO_FIRSTRUN=1 .venv/bin/python tests/smoke_ui.py
@@ -47,14 +47,14 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Ikki marta tuzalmasa: PROGRESS.md ga "TO'XTADI: sabab" yoz va foydalanuvchiga ayt.
 - Interfeys matnlari faqat o'zbek va rus tilida, faqat `app\i18n.py` orqali. Dizayn: mavjud uslub, qorong'i/yorug' mavzu.
 - Har yangi funksiyaga test.
-- Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
+- Har commitdan keyin `git push` (repo: github.com/amanbayoff/YuklaPro, private).
 - Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) va `CHANGELOG.md` ga foydalanuvchi tilida bo'lim yoz
   (reliz tavsifi shundan olinadi; testda tekshiriladi) -> commit + `main` ga push. GitHub Actions "Release" o'zi
   ishga tushadi (APP_VERSION o'zgarsa), Windows serverda yig'adi, selftest qiladi va GitHub Release chiqaradi.
   Qo'lda: Actions -> Release -> Run workflow. Foydalanuvchi `main` ga to'g'ridan-to'g'ri push qilishga ruxsat bergan.
 
 ## Ma'lum muammolar va cheklovlar
-- YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\MusicYukla\ytdlp\`).
+- YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\YuklaPro\ytdlp\`).
 - Haqiqiy uyqu rejimi, Wi-Fi uzilishi, YouTube 429 faqat simulyatsiya bilan sinalgan; bildirishnoma ekranda qo'lda tekshirilmagan.
 - Tinch yozuvlarda tenglash sekin (+~13 s, dinamik loudnorm); odatiy qo'shiqda +0.7-0.9 s.
 - Portable .exe har ochilishda ~400 MB ni %TEMP% ga ochadi (~2.5 s); installer versiyasi ~0.5 s.

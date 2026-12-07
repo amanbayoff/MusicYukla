@@ -1,4 +1,4 @@
-"""Yuklash navbatini diskda saqlash: %APPDATA%\\MusicYukla\\queue.json.
+"""Yuklash navbatini diskda saqlash: %APPDATA%\\YuklaPro\\queue.json.
 
 Atomik yozish: avval vaqtinchalik faylga (flush + fsync), keyin os.replace. Shuning uchun dastur
 majburan o'chirilsa yoki kompyuter o'chsa ham fayl yo eski, yo yangi to'liq holatda qoladi.

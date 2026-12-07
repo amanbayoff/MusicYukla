@@ -1,9 +1,9 @@
 """Reliz uchun yangilanish fayllari (GitHub Actions, selftest'dan keyin).
 
-  python tools/make_update.py manifest dist/MusicYukla 1.3.0
-      -> dist/MusicYukla/manifest.json (build.bat: PyInstaller'dan keyin, Inno Setup'dan oldin)
+  python tools/make_update.py manifest dist/YuklaPro 1.3.0
+      -> dist/YuklaPro/manifest.json (build.bat: PyInstaller'dan keyin, Inno Setup'dan oldin)
   python tools/make_update.py release --dist dist --version 1.3.0 --old old_dir
-      -> dist/update.json va dist/MusicYukla-patch-from-<eski>.zip
+      -> dist/update.json va dist/YuklaPro-patch-from-<eski>.zip
          (old_dir: oldingi relizlarning update.json fayllari, istalgan nom bilan)
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.selfupdate import (MANIFEST, build_manifest, make_patch, sha256_file,  # noqa: E402
                             ver_tuple, write_manifest)
 
-APP = "MusicYukla"
+APP = "YuklaPro"
 
 
 def _asset(path: str) -> dict:
@@ -48,7 +48,12 @@ def release(dist: str, version: str, old_dir: str | None, max_old: int = 5) -> d
         except (OSError, ValueError, KeyError):
             print(f"o'tkazildi: {path}")
     olds.sort(key=lambda o: ver_tuple(o["version"]), reverse=True)
+    exes = {p for p in actual["files"] if "/" not in p and p.lower().endswith(".exe")}
     for old in olds[:max_old]:
+        if not exes <= set(old["files"]):
+            # dastur nomi o'zgargan (masalan MusicYukla -> YuklaPro): yorliqlar va ro'yxatni faqat installer yangilaydi
+            print(f"patch {old['version']} -> {version}: exe nomi boshqa, faqat to'liq installer")
+            continue
         out = os.path.join(dist, f"{APP}-patch-from-{old['version']}.zip")
         files = make_patch(root, old["files"], actual["files"], out)
         info["patches"][old["version"]] = {**_asset(out), "files": files}

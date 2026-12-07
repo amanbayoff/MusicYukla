@@ -1,4 +1,4 @@
-# MusicYukla
+# YuklaPro
 
 Artistning barcha qo'shiqlarini YouTube Music'dan topib, tanlab yoki hammasini bitta tugma bilan
 MP3 (320 kbps, ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Xohlasangiz hammasi bitta
@@ -10,15 +10,15 @@ MP3 (320 kbps, ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Xohlasan
 2. Shu papkada `build.bat` ni ikki marta bosing. U kutubxonalarni o'rnatadi, ffmpeg (`tools\fetch_ffmpeg.ps1`:
    BtbN "gpl-shared" yig'masi — `ffmpeg.exe` va `ffprobe.exe` bitta DLL to'plamini ishlatadi; bo'lmasa gyan.dev statik
    yig'masi) va `deno.exe` ni `bin\` ga yuklab oladi va ilovani yig'adi (taxminan 5–10 daqiqa). Natija:
-   - `dist\MusicYukla-Setup-<versiya>.exe` — o'rnatuvchi (tavsiya etiladi). Ichida "bitta papka" (onedir) yig'masi bor:
+   - `dist\YuklaPro-Setup-<versiya>.exe` — o'rnatuvchi (tavsiya etiladi). Ichida "bitta papka" (onedir) yig'masi bor:
      tez ochiladi (~0.5 s), chunki har ochilishda hech narsa vaqtinchalik papkaga ochilmaydi.
-   - `dist\MusicYukla-Portable.exe` — ko'chma bitta fayl, o'rnatish shart emas. Har ochilishda ~400 MB ni `%TEMP%`
+   - `dist\YuklaPro-Portable.exe` — ko'chma bitta fayl, o'rnatish shart emas. Har ochilishda ~400 MB ni `%TEMP%`
      ga ochadi, shuning uchun sekinroq ochiladi (~2.5 s).
-   - `dist\MusicYukla\` — o'rnatuvchi ichiga kiradigan papka.
+   - `dist\YuklaPro\` — o'rnatuvchi ichiga kiradigan papka.
 3. O'rnatuvchi [Inno Setup 6](https://jrsoftware.org/isdl.php) bilan yig'iladi (Inno Setup bo'lmasa, `build.bat`
    `winget` bilan o'rnatishga urinadi; skript: `installer.iss`).
 
-Tekshirish: `MusicYukla.exe --selftest` (yoki `MusicYukla-Portable.exe --selftest`; ffmpeg/MP3 va video dekodlash,
+Tekshirish: `YuklaPro.exe --selftest` (yoki `YuklaPro-Portable.exe --selftest`; ffmpeg/MP3 va video dekodlash,
 GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` paydo bo'ladi, oxirida `NATIJA: OK`).
 
 ## Toza kompyuterda qayta tiklash (installersiz)
@@ -26,10 +26,10 @@ GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` pay
 1. [Git](https://git-scm.com/download/win) va [Python 3.11+](https://www.python.org/downloads/) ni o'rnating
    ("Add python.exe to PATH" ni belgilang).
 2. Repo'ni yuklang (yopiq repo — GitHub hisobingizga kirgan bo'lishingiz kerak):
-   `git clone https://github.com/amanbayoff/MusicYukla.git` va `cd MusicYukla`.
+   `git clone https://github.com/amanbayoff/YuklaPro.git` va `cd YuklaPro`.
 3. `build.bat` ni ishga tushiring. U hamma narsani o'zi yuklab oladi (kutubxonalar, ffmpeg, deno, Inno Setup) va
-   `dist\MusicYukla-Setup-<versiya>.exe`, `dist\MusicYukla-Portable.exe` ni yig'adi (5–10 daqiqa, internet kerak).
-4. Tayyor: installerni o'rnating yoki portable .exe ni oching. Tekshirish: `MusicYukla.exe --selftest`.
+   `dist\YuklaPro-Setup-<versiya>.exe`, `dist\YuklaPro-Portable.exe` ni yig'adi (5–10 daqiqa, internet kerak).
+4. Tayyor: installerni o'rnating yoki portable .exe ni oching. Tekshirish: `YuklaPro.exe --selftest`.
 
 ## Yangi versiyani GitHub Releases ga chiqarish
 
@@ -40,7 +40,7 @@ Hammasi GitHub'ning o'zida (kompyuterda Inno Setup yoki GitHub CLI kerak emas):
    (Setup + Portable + SHA256SUMS.txt), ~10-15 daqiqa.
 3. Qo'lda ishga tushirish ham mumkin: Actions -> "Release" -> "Run workflow".
 
-Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqat ruxsati borlar ko'radi).
+Relizlar: https://github.com/amanbayoff/YuklaPro/releases (yopiq repo — faqat ruxsati borlar ko'radi).
 
 ## Foydalanish
 
@@ -62,10 +62,10 @@ Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqa
 - **Yuklashlar** — navbat, progress, xatolar ro'yxati, "Xatolarni qayta urinish", "Papkani ochish", tarix.
   Har qatorda ⏸/▶ (to'xtatish/davom ettirish), tepada "Hammasini to'xtatish", "Hammasini davom ettirish",
   "Hammasini bekor qilish". To'xtatilganda chala fayl saqlanadi, bekor qilinganda o'chadi.
-- **Navbat yo'qolmaydi** — navbat doim `%APPDATA%\MusicYukla\queue.json` ga yoziladi. Dastur yopilsa, majburan
+- **Navbat yo'qolmaydi** — navbat doim `%APPDATA%\YuklaPro\queue.json` ga yoziladi. Dastur yopilsa, majburan
   o'chirilsa yoki kompyuter o'chsa, keyingi ochilishda tugallanmaganlar qolgan joyidan davom etadi (yt-dlp `.part`
   faylidan; MP3 ga aylantirish uzilsa faqat shu qadam qayta bajariladi). To'xtatilganlar to'xtatilgan holda qoladi.
-  Chala fayllar: `%LOCALAPPDATA%\MusicYukla\partial`, 7 kundan eskilari o'chiriladi.
+  Chala fayllar: `%LOCALAPPDATA%\YuklaPro\partial`, 7 kundan eskilari o'chiriladi.
 - **Internet uzilsa** — element "Internet kutilmoqda" bo'ladi va aloqa qaytgach o'zi davom etadi (har 15–30 s
   tekshiriladi, kompyuter uyqudan uyg'onganda darhol). Haqiqiy xatolar (video o'chirilgan, havola yo'q) — "xato".
 - **Ovozni tenglash** — barcha audio yuklashlar (MP3/M4A/OPUS/FLAC/WAV) bir xil balandlikda: EBU R128, -14 LUFS,
@@ -75,15 +75,15 @@ Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqa
 - **Sozlamalar** — papka, til, mavzu, MP3 sifati, parallel soni (standart: protsessor oqimlari / 2, 2 dan 6 gacha), "Ochilganda davom ettirish", "Ovozni tenglash", "Bildirishnoma", "Windows bilan birga ishga tushish" (kichraytirilgan holda; o'chirishda installer yozuvni olib tashlaydi), standart holatlar, kirill→lotin (eski magnitolalar uchun),
   brauzer cookie'lari (Instagram/yopiq videolar uchun), yt-dlp ni yangilash.
 
-Fayllar: `Musiqa\MusicYukla\<Artist>\Artist - Qo'shiq.mp3` yoki `Musiqa\MusicYukla\<Artist>.zip`.
-Sozlamalar va tarix: `%APPDATA%\MusicYukla\`. Xatolar logi: `%APPDATA%\MusicYukla\error.log`.
+Fayllar: `Musiqa\YuklaPro\<Artist>\Artist - Qo'shiq.mp3` yoki `Musiqa\YuklaPro\<Artist>.zip`.
+Sozlamalar va tarix: `%APPDATA%\YuklaPro\`. Xatolar logi: `%APPDATA%\YuklaPro\error.log`.
 
 ## YouTube ishlamay qolsa
 
 YouTube tez-tez o'zgaradi. Ilova yt-dlp yangilanishini har 24 soatda jim tekshiradi (ochiq turganida ham;
 Sozlamalarda o'chirsa bo'ladi). Yuklash "Sign in to confirm", "nsig", "HTTP 403" yoki "Requested format is not
 available" xatosini bersa, yuqorida "Yangilash" taklifi chiqadi. Yangi versiya yuklangach "Qayta ishga tushirish"
-tugmasi chiqadi (yangi versiya `%APPDATA%\MusicYukla\ytdlp\` ga tushadi, .exe ni qayta yig'ish shart emas).
+tugmasi chiqadi (yangi versiya `%APPDATA%\YuklaPro\ytdlp\` ga tushadi, .exe ni qayta yig'ish shart emas).
 Qo'lda: Sozlamalar → "Hozir yangilash".
 
 Ko'p yuklashda YouTube "HTTP 429" yoki "Sign in to confirm" desa, ilova o'sha partiyada bir vaqtdagi yuklashlarni 2 taga

@@ -1,4 +1,4 @@
-﻿"""Haqiqiy MusicYukla (main.main) ni ishga tushirib, haqiqiy tugmalarni bosadi.
+﻿"""Haqiqiy YuklaPro (main.main) ni ishga tushirib, haqiqiy tugmalarni bosadi.
 
 Foydalanish: app_driver.py <amal> [--resume ...]
   pause_close:<p>   - birinchi element progress >= p bo'lganda uning ⏸ tugmasini bosadi, to'xtagach oynani yopadi
@@ -11,7 +11,7 @@ import os
 import sys
 import time
 
-PROJ = r"D:\Claude\MusicYukla"
+PROJ = r"D:\Claude\YuklaPro"
 sys.path.insert(0, PROJ)
 action = sys.argv[1]
 LOG = os.path.join(os.environ["APPDATA"], "driver_log.jsonl")

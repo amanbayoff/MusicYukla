@@ -1,5 +1,5 @@
 @echo off
-rem MusicYukla: Windows 10/11 da bitta .exe yig'ish.
+rem YuklaPro: Windows 10/11 da bitta .exe yig'ish.
 rem Talab: Python 3.11+ (python.org dan, "Add to PATH" belgilangan) va internet.
 chcp 65001 >nul
 setlocal EnableExtensions
@@ -39,18 +39,18 @@ if not exist "bin\deno.exe" echo   OGOHLANTIRISH: deno yuklanmadi. .exe usiz ham
 :denook
 
 for /f "usebackq delims=" %%v in (`python -c "from app.paths import APP_VERSION; print(APP_VERSION)"`) do set "APPVER=%%v"
-echo [4/5] PyInstaller: dist\MusicYukla\ va dist\MusicYukla-Portable.exe yig'ilmoqda...
+echo [4/5] PyInstaller: dist\YuklaPro\ va dist\YuklaPro-Portable.exe yig'ilmoqda...
 rem eski 1.0.0 dagi bitta fayl nomi chalkashtirmasin
-if exist "dist\MusicYukla.exe" del /q "dist\MusicYukla.exe"
-pyinstaller --noconfirm --clean MusicYukla.spec
+if exist "dist\YuklaPro.exe" del /q "dist\YuklaPro.exe"
+pyinstaller --noconfirm --clean YuklaPro.spec
 if errorlevel 1 goto :err
 rem manifest.json: har faylning SHA256 - ilova ichidagi yangilanish faqat o'zgarganlarini yuklaydi
-python tools\make_update.py manifest dist\MusicYukla %APPVER%
+python tools\make_update.py manifest dist\YuklaPro %APPVER%
 if errorlevel 1 goto :err
 
 echo.
-echo TAYYOR: %cd%\dist\MusicYukla\MusicYukla.exe  (papka - installer uchun)
-echo TAYYOR: %cd%\dist\MusicYukla-Portable.exe  (bitta fayl - istalgan kompyuterga ko'chirib ishga tushirish mumkin)
+echo TAYYOR: %cd%\dist\YuklaPro\YuklaPro.exe  (papka - installer uchun)
+echo TAYYOR: %cd%\dist\YuklaPro-Portable.exe  (bitta fayl - istalgan kompyuterga ko'chirib ishga tushirish mumkin)
 
 echo [5/5] Inno Setup: o'rnatuvchi (installer) yig'ilmoqda...
 call :findiscc
@@ -65,7 +65,7 @@ if not defined ISCC (
 )
 "%ISCC%" /Q /DAppVersion=%APPVER% installer.iss
 if errorlevel 1 goto :err
-echo TAYYOR: %cd%\dist\MusicYukla-Setup-%APPVER%.exe
+echo TAYYOR: %cd%\dist\YuklaPro-Setup-%APPVER%.exe
 pause
 exit /b 0
 

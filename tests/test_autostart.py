@@ -9,7 +9,7 @@ import pytest  # noqa: E402
 from app import autostart  # noqa: E402
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="faqat Windows")
-TEST_KEY = r"Software\MusicYuklaTest\Run"
+TEST_KEY = r"Software\YuklaProTest\Run"
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +17,7 @@ def test_key(monkeypatch):
     import winreg
     monkeypatch.setenv("MUSICYUKLA_RUN_KEY", TEST_KEY)
     yield
-    for k in (TEST_KEY, r"Software\MusicYuklaTest"):
+    for k in (TEST_KEY, r"Software\YuklaProTest"):
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, k)
         except OSError:
@@ -37,7 +37,7 @@ def test_enable_disable_roundtrip():
 def test_sync_updates_moved_path():
     import winreg
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, TEST_KEY) as k:
-        winreg.SetValueEx(k, autostart.VALUE_NAME, 0, winreg.REG_SZ, r'"C:\eski\MusicYukla.exe" --minimized')
+        winreg.SetValueEx(k, autostart.VALUE_NAME, 0, winreg.REG_SZ, r'"C:\eski\YuklaPro.exe" --minimized')
     autostart.sync(True)
     assert autostart.current() == autostart.command()   # yangi joyga yangilandi
     autostart.sync(False)
@@ -50,5 +50,5 @@ def test_never_touches_real_run_key():
 
 def test_frozen_command(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", r"C:\Program Files\MusicYukla\MusicYukla.exe")
-    assert autostart.command() == r'"C:\Program Files\MusicYukla\MusicYukla.exe" --minimized'
+    monkeypatch.setattr(sys, "executable", r"C:\Program Files\YuklaPro\YuklaPro.exe")
+    assert autostart.command() == r'"C:\Program Files\YuklaPro\YuklaPro.exe" --minimized'

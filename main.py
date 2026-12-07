@@ -1,4 +1,4 @@
-"""MusicYukla — artistning barcha qo'shiqlarini MP3 qilib yuklash (YouTube Music)."""
+"""YuklaPro — artistning barcha qo'shiqlarini MP3 qilib yuklash (YouTube Music)."""
 from __future__ import annotations
 
 import os
@@ -31,6 +31,12 @@ def _setup_logging():
 
 
 def main() -> int:
+    # MusicYukla -> YuklaPro: eski sozlamalar/navbat papkasi ko'chiriladi (data_dir() yangisini yaratishidan oldin!)
+    from app.paths import migrate_legacy
+    try:
+        migrate_legacy()
+    except OSError:
+        pass
     _setup_logging()
     # yangilangan yt-dlp bo'lsa, ichki versiyadan oldin ulanadi (import qilishdan oldin!)
     from app.paths import setup_ytdlp_path
@@ -51,7 +57,7 @@ def main() -> int:
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
-    app.setApplicationName("MusicYukla")
+    app.setApplicationName("YuklaPro")
     app.setStyle("Fusion")
     app.setFont(app_font())
 
@@ -86,6 +92,8 @@ def main() -> int:
     ctx.window = None
     from ui.app_update import AppUpdate
     ctx.app_update = AppUpdate(ctx.settings)
+    from ui.yt_login import YtLogin
+    ctx.yt_login = YtLogin(ctx.settings)
     ctx.relaunch_args = None  # dastur yangilanishi qo'llangach qayta ochish buyrug'i
 
     from ui.main_window import SETTINGS, MainWindow

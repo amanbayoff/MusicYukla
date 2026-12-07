@@ -13,11 +13,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _HEAD = re.compile(r"^##\s+v?(\d+(?:\.\d+)+)\b.*$")
 
-HEADER = """## MusicYukla {ver}
+HEADER = """## YuklaPro {ver}
 
 **Qaysi faylni yuklab olish kerak:**
-- `MusicYukla-Setup-{ver}.exe` — o'rnatuvchi (tavsiya etiladi). Oldingi versiya ustidan o'rnatsa bo'ladi — sozlamalar va tarix saqlanadi.
-- `MusicYukla-Portable.exe` — o'rnatishsiz bitta fayl (flesh-diskda olib yurish uchun), sekinroq ochiladi.
+- `YuklaPro-Setup-{ver}.exe` — o'rnatuvchi (tavsiya etiladi). Oldingi versiya ustidan o'rnatsa bo'ladi — sozlamalar va tarix saqlanadi.
+- `YuklaPro-Portable.exe` — o'rnatishsiz bitta fayl (flesh-diskda olib yurish uchun), sekinroq ochiladi.
 - `SHA256SUMS.txt` — fayllar to'liq yuklanganini tekshirish uchun.
 
 Windows 10/11, 64-bit.

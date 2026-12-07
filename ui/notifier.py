@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 
-from . import icons
+from app.paths import asset
 
 
 class Notifier(QObject):
@@ -21,8 +22,8 @@ class Notifier(QObject):
 
     def _ensure(self) -> QSystemTrayIcon:
         if self._tray is None:
-            self._tray = QSystemTrayIcon(icons.icon("logo", "#ff0033", 64), self)
-            self._tray.setToolTip("MusicYukla")
+            self._tray = QSystemTrayIcon(QIcon(asset("icon_small.png")), self)
+            self._tray.setToolTip("YuklaPro")
             self._tray.messageClicked.connect(self.clicked)
             # tizim tepsisidagi belgini bosish ham oynani ochadi
             self._tray.activated.connect(lambda reason: self.clicked.emit()

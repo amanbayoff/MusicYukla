@@ -669,7 +669,9 @@ class DownloadManager(QObject):
         if not d:
             from PySide6.QtCore import QStandardPaths
             music = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MusicLocation)
-            d = os.path.join(music or os.path.expanduser("~"), "MusicYukla")
+            base = music or os.path.expanduser("~")
+            legacy = os.path.join(base, "MusicYukla")  # eski versiya yuklagan joy: o'sha papka davom etadi
+            d = legacy if os.path.isdir(legacy) else os.path.join(base, "YuklaPro")
         return d
 
     def enqueue(self, tracks: list[Track], name: str, zip_: bool, numbering: bool,
@@ -696,7 +698,7 @@ class DownloadManager(QObject):
                 continue
             n += 1
             it.number = n if numbering else None
-        b = Batch(id=uuid.uuid4().hex[:10], name=name or "MusicYukla", items=items, zip=zip_,
+        b = Batch(id=uuid.uuid4().hex[:10], name=name or "YuklaPro", items=items, zip=zip_,
                   numbering=numbering, force=force, out_dir=self.out_dir(),
                   kbps=int(self.settings.get("quality")), translit=bool(self.settings.get("translit_filenames")),
                   max_len=int(self.settings.get("max_name_len")), parallel=int(self.settings.get("parallel")),
@@ -726,7 +728,7 @@ class DownloadManager(QObject):
                                       uid=d.get("uid") or uuid.uuid4().hex[:12]))
                 if not items or any(b.id == bd.get("id") for b in self.batches):
                     continue
-                b = Batch(id=bd["id"], name=bd.get("name") or "MusicYukla", items=items, zip=bool(bd.get("zip")),
+                b = Batch(id=bd["id"], name=bd.get("name") or "YuklaPro", items=items, zip=bool(bd.get("zip")),
                           numbering=bool(bd.get("numbering")), force=bool(bd.get("force")),
                           out_dir=bd.get("out_dir") or self.out_dir(), kbps=int(bd.get("kbps") or 320),
                           translit=bool(bd.get("translit")), max_len=int(bd.get("max_len") or 100),
@@ -1004,7 +1006,7 @@ class DownloadManager(QObject):
 
     def _run_batch(self, b: Batch):
         from .queue_store import item_workdir
-        safe_name = sanitize_filename(b.name, 80, b.translit) or "MusicYukla"
+        safe_name = sanitize_filename(b.name, 80, b.translit) or "YuklaPro"
         if b.zip:
             if not b.staging:
                 b.staging = os.path.join(b.out_dir, f".musicyukla_{b.id}")

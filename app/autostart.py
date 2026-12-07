@@ -7,7 +7,8 @@ from __future__ import annotations
 import os
 import sys
 
-VALUE_NAME = "MusicYukla"
+VALUE_NAME = "YuklaPro"
+LEGACY_VALUE = "MusicYukla"  # 1.3.x gacha shu nom bilan yozilgan
 _DEFAULT_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -68,10 +69,20 @@ def set_enabled(on: bool) -> bool:
         return False
 
 
+def _drop_legacy() -> None:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path(), 0, winreg.KEY_SET_VALUE) as k:
+            winreg.DeleteValue(k, LEGACY_VALUE)
+    except OSError:
+        pass
+
+
 def sync(enabled: bool) -> None:
     """Sozlama bilan ro'yxatni moslaydi (dastur boshqa papkaga ko'chgan yoki yangilangan bo'lsa yo'l yangilanadi)."""
     if not supported():
         return
+    _drop_legacy()
     cur = current()
     if enabled and cur != command():
         set_enabled(True)

@@ -170,3 +170,13 @@ jim installer, /RELAUNCH) hali sinalmagan; haqiqiy delta birinchi marta 1.3.0 ->
 `DownloadManager.login_needed` (partiyada bir marta) + havola/YouTube sahifalari -> yuqori panelda "Kukilarni ulash"
 (sessiyada bir marta, kukilar ulangan bo'lsa yo'q) -> Sozlamalar, kukilar ro'yxati ochiladi. pytest 104/4 skip, smoke 111/111.
 Bu birinchi delta reliz (1.3.0 -> 1.3.1).
+
+### 17 [x]
+1.4.0: nom YuklaPro + yangi ikonka (`assets\icon.ico`: 16-64 px yozuvsiz belgi, 128-256 to'liq; `icon_source.png` asl).
+`paths.migrate_legacy()` %APPDATA%/%LOCALAPPDATA%\MusicYukla -> YuklaPro (queue/settings ichidagi yo'llar ham),
+eski Run qiymati o'chiriladi, eski `Musiqa\MusicYukla` bo'lsa o'sha papka qoladi. Installer: AppId o'sha, eski
+yorliqlar/exe o'chiriladi. `make_update`: exe nomi o'zgargan eski versiyaga patch yo'q -> to'liq installer.
+"YouTube'ga kirish" (`app\browser_login.py`, `ui\yt_login.py`): Firefox - asosiy profil cookies.sqlite (+WAL);
+Chromium - o'sha brauzer alohida profilda (--user-data-dir, --remote-debugging-port), CDP Storage.getCookies,
+LOGIN_INFO/SAPISID chiqqach Browser.close; natija `%APPDATA%\YuklaPro\youtube_cookies.txt`.
+smoke 119/119 (pytest 118/4 skip). Haqiqiy brauzerda (Google kirishni rad etmaydimi) Windows'da sinalmagan.

@@ -1,10 +1,10 @@
 """Dasturning o'zini yangilash (delta): faqat o'zgargan fayllar yuklanadi.
 
 O'rnatilgan papkada `manifest.json` bor: har faylning yo'li, hajmi va SHA256 (build.bat yozadi).
-Har relizda `update.json` (yangi manifest + patch'lar ro'yxati) va `MusicYukla-patch-from-<eski>.zip`
+Har relizda `update.json` (yangi manifest + patch'lar ro'yxati) va `YuklaPro-patch-from-<eski>.zip`
 (faqat o'sha versiyadan beri o'zgargan fayllar) chiqadi (tools/make_update.py, GitHub Actions).
 
-Yangilash: patch yuklanadi -> xeshlar tekshiriladi -> %LOCALAPPDATA%\\MusicYukla\\update\\ ga ochiladi
+Yangilash: patch yuklanadi -> xeshlar tekshiriladi -> %LOCALAPPDATA%\\YuklaPro\\update\\ ga ochiladi
 (stage) -> dastur yopilayotganda (Python import qilmaydigan oxirgi bosqich) fayllar almashtiriladi:
 eski fayl `.old-update` ga qayta nomlanadi (Windows'da ishlab turgan exe/DLL ham qayta nomlanadi),
 yangisi o'rniga qo'yiladi; xato bo'lsa hammasi orqaga qaytariladi. Eski fayllar keyingi ochilishda o'chadi.
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 
 from .paths import APP_NAME, APP_VERSION
 
-REPO = "amanbayoff/MusicYukla"
+REPO = "amanbayoff/YuklaPro"
 RELEASES = f"https://github.com/{REPO}/releases"
 MANIFEST = "manifest.json"
 UPDATE_JSON = "update.json"

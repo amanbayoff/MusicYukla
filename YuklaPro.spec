@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller: bitta MusicYukla.exe (ichida ffmpeg.exe, ffprobe.exe va deno.exe ham bor).
-# Yig'ish: build.bat  (yoki: pyinstaller --noconfirm --clean MusicYukla.spec)
+# PyInstaller: bitta YuklaPro.exe (ichida ffmpeg.exe, ffprobe.exe va deno.exe ham bor).
+# Yig'ish: build.bat  (yoki: pyinstaller --noconfirm --clean YuklaPro.spec)
 import os
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
@@ -24,7 +24,7 @@ datas = []
 datas += collect_data_files("ytmusicapi")      # tarjima (locales) fayllari
 datas += collect_data_files("yt_dlp_ejs")      # YouTube JS yechuvchi skriptlar
 datas += collect_data_files("certifi")
-datas += [("assets/icon.png", "assets")]
+datas += [("assets/icon.png", "assets"), ("assets/icon_small.png", "assets")]
 datas += tool_datas
 
 hiddenimports = []
@@ -33,6 +33,7 @@ hiddenimports += collect_submodules("yt_dlp_ejs")
 hiddenimports += collect_submodules("ytmusicapi")
 hiddenimports += collect_submodules("mutagen")
 # yangilangan yt-dlp (zipapp) ishlatishi mumkin bo'lgan standart modullar
+hiddenimports += ["websockets.sync.client", "configparser"]  # "YouTube'ga kirish" (app/browser_login.py)
 hiddenimports += ["xml.etree.ElementTree", "http.cookiejar", "sqlite3", "ctypes.wintypes",
                   "hmac", "secrets", "uuid", "zlib", "lzma", "bz2", "getpass", "netrc", "shlex",
                   "unicodedata", "fileinput", "optparse", "email.utils", "html.parser"]
@@ -87,16 +88,16 @@ def _keep(entry):
 _dropped = [e[0] for e in a.binaries + a.datas if not _keep(e)]
 a.binaries = [x for x in a.binaries if _keep(x)]
 a.datas = [x for x in a.datas if _keep(x)]
-print(f"MusicYukla.spec: {len(_dropped)} ta keraksiz Qt fayli chiqarildi")
+print(f"YuklaPro.spec: {len(_dropped)} ta keraksiz Qt fayli chiqarildi")
 
 pyz = PYZ(a.pure)
 
 common = dict(icon="assets/icon.ico", console=False, upx=False, debug=False, strip=False)
 
-# 1) Installer uchun: bitta papka (dist\MusicYukla\). Har ochilishda hech narsa ochilmaydi -> tez.
-exe_dir = EXE(pyz, a.scripts, [], exclude_binaries=True, name="MusicYukla", **common)
-coll = COLLECT(exe_dir, a.binaries, a.datas, upx=False, name="MusicYukla")
+# 1) Installer uchun: bitta papka (dist\YuklaPro\). Har ochilishda hech narsa ochilmaydi -> tez.
+exe_dir = EXE(pyz, a.scripts, [], exclude_binaries=True, name="YuklaPro", **common)
+coll = COLLECT(exe_dir, a.binaries, a.datas, upx=False, name="YuklaPro")
 
-# 2) Ko'chma (portable): bitta fayl dist\MusicYukla-Portable.exe (har ochilishda %TEMP% ga ochiladi).
-exe_one = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="MusicYukla-Portable",
+# 2) Ko'chma (portable): bitta fayl dist\YuklaPro-Portable.exe (har ochilishda %TEMP% ga ochiladi).
+exe_one = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="YuklaPro-Portable",
               runtime_tmpdir=None, **common)

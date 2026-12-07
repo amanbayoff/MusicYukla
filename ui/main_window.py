@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QSize, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QMessageBox,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from app import media
 from app.i18n import t
+from app.paths import asset
 from app.media import Media
 
 from . import icons
@@ -39,8 +41,8 @@ class MainWindow(QMainWindow):
         self.ytdlp_source = app_ctx.ytdlp_source
         self._back: list[tuple] = []
         self._playing = ""
-        self.setWindowTitle("MusicYukla")
-        self.setWindowIcon(icons.icon("logo", "#ff0033", 64))
+        self.setWindowTitle("YuklaPro")
+        self.setWindowIcon(QIcon(asset("icon.png")))
         self.resize(1320, 860)
         self.setMinimumSize(1000, 640)
 
@@ -58,9 +60,12 @@ class MainWindow(QMainWindow):
         logo_row = QHBoxLayout()
         logo_row.setContentsMargins(10, 0, 0, 18)
         self.logo_icon = label()
-        self.logo_icon.setPixmap(icons.pixmap("logo", "#ff0033", 30))
+        logo = QPixmap(asset("icon_small.png")).scaled(
+            60, 60, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        logo.setDevicePixelRatio(2.0)  # 30x30 logik o'lcham, yuqori DPI ekranda ham tiniq
+        self.logo_icon.setPixmap(logo)
         logo_row.addWidget(self.logo_icon)
-        logo_row.addWidget(label("MusicYukla", "Logo"))
+        logo_row.addWidget(label("YuklaPro", "Logo"))
         logo_row.addStretch(1)
         sl.addLayout(logo_row)
         self.nav = QButtonGroup(self)
@@ -156,6 +161,9 @@ class MainWindow(QMainWindow):
         self.manager.login_needed.connect(self.offer_login)
         if getattr(app_ctx, "ytdlp_pending", ""):
             self.update_bar.show_restart(app_ctx.ytdlp_pending)
+        yt = getattr(app_ctx, "yt_login", None)
+        if yt is not None:
+            yt.connected.connect(self._yt_connected)
         au = getattr(app_ctx, "app_update", None)
         if au is not None:
             self.update_bar.app_update_clicked.connect(au.download)
@@ -343,7 +351,7 @@ class MainWindow(QMainWindow):
         if self.settings.get("notify") and not self._is_foreground():
             body = (t("notify_body_err", name=b.name, done=c["done"], err=c["error"]) if c["error"]
                     else t("notify_body", name=b.name, done=c["done"]))
-            if self.notifier().notify("MusicYukla", body):
+            if self.notifier().notify("YuklaPro", body):
                 return
         self.toast(t("finished_toast", name=b.name, done=c["done"], err=c["error"]), error=c["error"] > 0)
 
@@ -467,12 +475,21 @@ class MainWindow(QMainWindow):
     def offer_login(self, name: str = ""):
         """Kukilar faqat kerak bo'lganda so'raladi: yuklash "akkaunt kerak" xatosini berganda, sessiyada bir marta.
         Kukilar allaqachon ulangan bo'lsa taklif ko'rsatilmaydi (xato matnining o'zi yetarli)."""
-        if not self.isVisible() or self.settings.get("cookies_browser"):
+        yt = getattr(self.app_ctx, "yt_login", None)
+        if not self.isVisible():
+            return
+        # kukilar qo'lda ulangan bo'lsa - taklif yo'q; "YouTube'ga kirish" orqali bo'lsa - eskirgan, qayta kirish
+        if self.settings.get("cookies_browser") and not (yt is not None and yt.is_ours()):
             return
         if getattr(self.app_ctx, "login_offered", False):
             return
         self.app_ctx.login_offered = True
         self.update_bar.show_login(t("login_offer", name=name or "video"))
+
+    def _yt_connected(self):
+        if getattr(self.app_ctx, "window", self) is self:
+            self.toast(t("yt_ok"))
+            self.activateWindow()
 
     def open_cookie_settings(self):
         self.update_bar.hide()
@@ -493,7 +510,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):
         if self.manager.active() and not getattr(self, "_force_close", False):
-            if not ask(self, "MusicYukla", t("quit_q")):
+            if not ask(self, "YuklaPro", t("quit_q")):
                 e.ignore()
                 return
         # yuklashlar bekor qilinmaydi: dastur chiqayotganda (aboutToQuit) navbat saqlanib to'xtatiladi

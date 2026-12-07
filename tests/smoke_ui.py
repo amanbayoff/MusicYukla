@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="my_smoke_")
 os.environ.update(QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"),
                   APPDATA=os.path.join(TMP, "appdata"), LOCALAPPDATA=os.path.join(TMP, "local"),
-                  MUSICYUKLA_RUN_KEY=r"Software\MusicYuklaSmoke\Run")  # haqiqiy autostart'ga tegmaslik
+                  MUSICYUKLA_RUN_KEY=r"Software\YuklaProSmoke\Run")  # haqiqiy autostart'ga tegmaslik
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(TMP, "shots")
 os.makedirs(SHOTS, exist_ok=True)
 
@@ -491,7 +491,7 @@ tracks3 = [_Track(video_id=f"nt{i}", title=f"Bildirish {i}", artists=["Bojalar"]
 nb1 = ctx.manager.enqueue(tracks3, "Bojalar", False, False, force=True)
 wait(lambda: nb1.finished and nb1.complete, 10, "notify batch")
 pump(200)
-check(ctx.notifier.sent == [("MusicYukla", _t("notify_body", name="Bojalar", done=3))],
+check(ctx.notifier.sent == [("YuklaPro", _t("notify_body", name="Bojalar", done=3))],
       f"Bildirishnoma: oyna orqada -> Windows bildirishnomasi {ctx.notifier.sent}")
 win.show_page(HOME)
 ctx.notifier.clicked.emit()
@@ -617,7 +617,7 @@ if os.name == "nt":
     cbs["autostart"].setChecked(False)
     check(not autostart.is_enabled() and ctx.settings.get("autostart") is False, "Sozlama: autostart o'chirildi")
     import winreg  # noqa: E402
-    for _k in (r"Software\MusicYuklaSmoke\Run", r"Software\MusicYuklaSmoke"):
+    for _k in (r"Software\YuklaProSmoke\Run", r"Software\YuklaProSmoke"):
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _k)
         except OSError:
@@ -658,7 +658,7 @@ from app.i18n import t  # noqa: E402
 check(win.settings_page.lbl_app.text() == t("app_dev") and not win.settings_page.btn_app.isEnabled(),
       "Yangilanish: .py da ishga tushganda o'chiq")
 _upd_info = {"version": "99.0.0", "files": {}, "patches": {},
-             "setup": {"name": "MusicYukla-Setup-99.0.0.exe", "size": 5_200_000, "sha256": "0" * 64}}
+             "setup": {"name": "YuklaPro-Setup-99.0.0.exe", "size": 5_200_000, "sha256": "0" * 64}}
 _staged = []
 
 
@@ -698,6 +698,81 @@ restarted.clear()
 _sp.btn_app.click()
 pump(50)
 check(restarted == [1], "Yangilanish: tugma qayta ishga tushiradi")
+
+# ---------------- "YouTube'ga kirish" (17-band): o'z brauzeri, kukilar avtomatik ulanadi
+import threading as _th  # noqa: E402
+from app import browser_login as _bl  # noqa: E402
+from ui.yt_login import YtLogin  # noqa: E402
+
+_login_go = _th.Event()
+_login_calls = []
+
+
+def _fake_login(browser, progress=None, cancel=None):
+    _login_calls.append(browser["id"])
+    progress("wait")
+    while not _login_go.wait(0.02):
+        if cancel.is_set():
+            raise _bl.LoginError("cancelled")
+    path = _bl.cookies_path()
+    _bl.write_netscape([{"name": "LOGIN_INFO", "value": "x", "domain": ".youtube.com", "path": "/",
+                         "expires": 2000000000, "secure": True, "httpOnly": True}], path)
+    return {"browser": browser["id"], "name": browser["name"], "count": 1, "path": path}
+
+
+ctx.settings.set("cookies_browser", "")
+ctx.settings.set("cookies_file", "")
+ctx.yt_login = YtLogin(ctx.settings, browsers=[
+    {"id": "edge", "name": "Microsoft Edge", "kind": "chromium", "exe": "msedge.exe"},
+    {"id": "firefox", "name": "Firefox", "kind": "firefox", "exe": "firefox.exe"}], login=_fake_login)
+ctx.login_offered = False
+win._force_close = True
+win.close()
+win = MainWindow(ctx)
+ctx.window = win
+win.resize(1366, 860)
+win.show()
+pump(100)
+_sp = win.settings_page
+check(_sp.cmb_browser.count() == 2 and _sp.cmb_browser.currentData() == "edge" and _sp.btn_yt.text() == t("login_btn")
+      and _sp.btn_yt_logout.isHidden() and _sp.lbl_yt.text() == t("yt_not_connected"),
+      "YouTube hisobi: brauzerlar ro'yxati, 'YouTube'ga kirish' tugmasi")
+ctx.manager.login_needed.emit("Yopiq video")
+pump(50)
+check(win.update_bar.mode == "login" and win.update_bar.btn_cookies.text() == t("login_btn"),
+      "YouTube hisobi: yopiq video -> 'YouTube'ga kirish' taklifi")
+win.update_bar.btn_cookies.click()
+wait(lambda: ctx.yt_login.phase == "wait", name="login wait")
+pump(50)
+check(win.stack.currentWidget() is _sp and _login_calls == ["edge"] and _sp.btn_yt.text() == t("yt_cancel")
+      and "Microsoft Edge" in _sp.lbl_yt.text(), "YouTube hisobi: taklif tugmasi brauzerni ochadi, kirish kutiladi")
+shot("43_yt_login_wait")
+_sp.btn_yt.click()  # bekor qilish
+wait(lambda: ctx.yt_login.state == "idle", name="login cancel")
+check(ctx.settings.get("cookies_browser") == "", "YouTube hisobi: bekor qilinsa hech narsa o'zgarmaydi")
+_sp.cmb_browser.setCurrentIndex(1)
+_sp.btn_yt.click()
+wait(lambda: ctx.yt_login.phase == "wait", name="login wait 2")
+_login_go.set()
+wait(lambda: ctx.yt_login.state == "idle" and ctx.yt_login.info() is not None, name="login done")
+pump(50)
+from app import downloader as _dl  # noqa: E402
+check(ctx.settings.get("cookies_browser") == "file" and ctx.settings.get("cookies_file") == _bl.cookies_path()
+      and _dl.COOKIES_FILE == _bl.cookies_path() and _sp.cmb_cookies.currentData() == "file",
+      "YouTube hisobi: kirgach kukilar avtomatik ulandi")
+check(_sp.lbl_yt.text().startswith("✓") and "Firefox" in _sp.lbl_yt.text() and not _sp.btn_yt_logout.isHidden(),
+      "YouTube hisobi: 'Ulangan' holati va 'Chiqish' tugmasi")
+shot("44_yt_login_ok")
+ctx.login_offered = False
+ctx.manager.login_needed.emit("Boshqa yopiq video")
+pump(50)
+check(win.update_bar.isVisible() and win.update_bar.mode == "login", "YouTube hisobi: kukilar eskirsa qayta taklif")
+win.update_bar.hide()
+_sp.btn_yt_logout.click()
+pump(50)
+check(ctx.settings.get("cookies_browser") == "" and not os.path.exists(_bl.cookies_path())
+      and _sp.lbl_yt.text() == t("yt_not_connected") and _sp.cmb_cookies.currentData() == "",
+      "YouTube hisobi: 'Chiqish' kukilarni o'chiradi")
 
 print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
 win._force_close = True

@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-PROJ = r"D:\Claude\MusicYukla"
+PROJ = r"D:\Claude\YuklaPro"
 PY = os.path.join(PROJ, ".venv", "Scripts", "python.exe")
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PROJ)
@@ -22,14 +22,14 @@ class Env:
         self.music = os.path.join(self.root, "Music")
         for d in (self.appdata, self.local, self.music):
             os.makedirs(d, exist_ok=True)
-        os.makedirs(os.path.join(self.appdata, "MusicYukla"), exist_ok=True)
-        self.qpath = os.path.join(self.appdata, "MusicYukla", "queue.json")
-        self.partial = os.path.join(self.local, "MusicYukla", "partial")
+        os.makedirs(os.path.join(self.appdata, "YuklaPro"), exist_ok=True)
+        self.qpath = os.path.join(self.appdata, "YuklaPro", "queue.json")
+        self.partial = os.path.join(self.local, "YuklaPro", "partial")
 
     def env(self):
         e = dict(os.environ, APPDATA=self.appdata, LOCALAPPDATA=self.local, MUSICYUKLA_NO_FIRSTRUN="1",
                  NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost",
-                 MUSICYUKLA_RUN_KEY=r"Software\MusicYuklaRT\Run")
+                 MUSICYUKLA_RUN_KEY=r"Software\YuklaProRT\Run")
         e.pop("QT_QPA_PLATFORM", None)
         return e
 
@@ -37,7 +37,7 @@ class Env:
         s = {"first_run_done": True, "download_dir": self.music, "settings_version": 2, "check_ytdlp_on_start": False,
              "ytdlp_last_check": time.time()}
         s.update(kw)
-        json.dump(s, open(os.path.join(self.appdata, "MusicYukla", "settings.json"), "w", encoding="utf-8"))
+        json.dump(s, open(os.path.join(self.appdata, "YuklaPro", "settings.json"), "w", encoding="utf-8"))
 
     def write_queue(self, tracks, name="Sinov", parallel=2, normalize=False):
         from app.queue_store import track_to_dict
@@ -96,7 +96,7 @@ def app_pids():
     """main.py --resume bilan qayta ochilgan (yangi) jarayonlar."""
     r = subprocess.run(["powershell", "-NoProfile", "-Command",
                         "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
-                        "? { $_.CommandLine -match 'MusicYukla\\\\main.py' } | % { $_.ProcessId }"],
+                        "? { $_.CommandLine -match 'YuklaPro\\\\main.py' } | % { $_.ProcessId }"],
                        capture_output=True, text=True)
     return [int(x) for x in r.stdout.split() if x.strip().isdigit()]
 

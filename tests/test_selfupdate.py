@@ -33,14 +33,14 @@ def _read(root, rel):
         return f.read()
 
 
-OLD = {"MusicYukla.exe": b"exe-v1" * 100, "_internal/python312.dll": b"py" * 5000,
+OLD = {"YuklaPro.exe": b"exe-v1" * 100, "_internal/python312.dll": b"py" * 5000,
        "_internal/PySide6/Qt6Core.dll": b"qt" * 20000, "_internal/old_only.pyd": b"gone"}
-NEW = {"MusicYukla.exe": b"exe-v2" * 100, "_internal/python312.dll": b"py" * 5000,
+NEW = {"YuklaPro.exe": b"exe-v2" * 100, "_internal/python312.dll": b"py" * 5000,
        "_internal/PySide6/Qt6Core.dll": b"qt" * 20000, "_internal/new/extra.dll": b"extra"}
 
 
 def _build(tmp_path, name, files, version):
-    root = str(tmp_path / name / "MusicYukla")
+    root = str(tmp_path / name / "YuklaPro")
     for rel, data in files.items():
         _write(root, rel, data)
     su.write_manifest(root, version)
@@ -71,7 +71,7 @@ def _release(tmp_path, old_root):
     """Yangi versiya yig'iladi, eski update.json bilan patch yasaladi (CI dagi kabi)."""
     new_root = _build(tmp_path, "dist", NEW, "9.1.0")
     dist = os.path.dirname(new_root)
-    with open(os.path.join(dist, "MusicYukla-Setup-9.1.0.exe"), "wb") as f:
+    with open(os.path.join(dist, "YuklaPro-Setup-9.1.0.exe"), "wb") as f:
         f.write(b"S" * 200_000)
     olddir = tmp_path / "old"
     olddir.mkdir()
@@ -100,7 +100,7 @@ def test_manifest_skips_and_hashes(tmp_path):
     _write(root, "_internal/a.dll" + su.OLD_SUFFIX, b"x")
     man = su.build_manifest(root, "9.0.0")
     assert set(man["files"]) == set(OLD)
-    assert man["files"]["MusicYukla.exe"]["sha256"] == hashlib.sha256(OLD["MusicYukla.exe"]).hexdigest()
+    assert man["files"]["YuklaPro.exe"]["sha256"] == hashlib.sha256(OLD["YuklaPro.exe"]).hexdigest()
     assert su.load_manifest(root)["version"] == "9.0.0"
 
 
@@ -108,8 +108,8 @@ def test_release_makes_small_patch(tmp_path):
     old_root = _build(tmp_path, "inst", OLD, "9.0.0")
     info, files = _release(tmp_path, old_root)
     p = info["patches"]["9.0.0"]
-    assert p["name"] == "MusicYukla-patch-from-9.0.0.zip"
-    assert sorted(p["files"]) == ["MusicYukla.exe", "_internal/new/extra.dll"]  # o'zgarmaganlar yo'q
+    assert p["name"] == "YuklaPro-patch-from-9.0.0.zip"
+    assert sorted(p["files"]) == ["YuklaPro.exe", "_internal/new/extra.dll"]  # o'zgarmaganlar yo'q
     assert p["size"] == len(files[p["name"]]) and p["size"] < 2000
     assert info["setup"]["size"] == 200_000
     assert json.loads(files["update.json"])["version"] == "9.1.0"
@@ -117,7 +117,7 @@ def test_release_makes_small_patch(tmp_path):
 
 def test_release_rejects_stale_manifest(tmp_path):
     root = _build(tmp_path, "dist", NEW, "9.1.0")
-    _write(root, "MusicYukla.exe", b"changed after manifest")
+    _write(root, "YuklaPro.exe", b"changed after manifest")
     with pytest.raises(SystemExit):
         make_update.release(os.path.dirname(root), "9.1.0", None)
 
@@ -126,9 +126,9 @@ def test_plan_variants(tmp_path):
     old_root = _build(tmp_path, "inst", OLD, "9.0.0")
     info, _ = _release(tmp_path, old_root)
     plan = su.make_plan(info, old_root, can_write=True)
-    assert plan.mode == "delta" and plan.need == ["MusicYukla.exe", "_internal/new/extra.dll"]
+    assert plan.mode == "delta" and plan.need == ["YuklaPro.exe", "_internal/new/extra.dll"]
     assert plan.remove == ["_internal/old_only.pyd"]
-    assert plan.url.endswith("/releases/download/v9.1.0/MusicYukla-patch-from-9.0.0.zip")
+    assert plan.url.endswith("/releases/download/v9.1.0/YuklaPro-patch-from-9.0.0.zip")
     assert su.make_plan(info, old_root, can_write=False).mode == "full"      # Program Files, huquq yo'q
     assert su.make_plan(info, None).mode == "full"                           # manifest yo'q
     assert su.make_plan(info, old_root, portable=True).mode == "portable"
@@ -148,7 +148,7 @@ def test_stage_and_apply_delta(tmp_path):
     seen = []
     sdir = su.stage(plan, old_root, progress=seen.append, get=_fake_get(files))
     assert seen[-1] == 100
-    assert _read(old_root, "MusicYukla.exe") == OLD["MusicYukla.exe"]  # hali almashtirilmagan
+    assert _read(old_root, "YuklaPro.exe") == OLD["YuklaPro.exe"]  # hali almashtirilmagan
     su.apply_delta(sdir, old_root)
     for rel, data in NEW.items():
         assert _read(old_root, rel) == data
@@ -158,7 +158,7 @@ def test_stage_and_apply_delta(tmp_path):
     assert _read(old_root, "README.md") == b"readme"
     assert not os.path.exists(sdir)
     # eski fayllar keyingi ochilishda tozalanadi
-    assert os.path.exists(os.path.join(old_root, "MusicYukla.exe" + su.OLD_SUFFIX))
+    assert os.path.exists(os.path.join(old_root, "YuklaPro.exe" + su.OLD_SUFFIX))
     su.cleanup(old_root)
     left = [n for _d, _s, ns in os.walk(old_root) for n in ns if n.endswith(su.OLD_SUFFIX)]
     assert left == []
@@ -172,7 +172,7 @@ def test_stage_rejects_corrupt_download(tmp_path):
     files[plan.asset["name"]] = files[plan.asset["name"]][:-10] + b"0" * 10
     with pytest.raises(RuntimeError):
         su.stage(plan, old_root, get=_fake_get(files))
-    assert _read(old_root, "MusicYukla.exe") == OLD["MusicYukla.exe"]
+    assert _read(old_root, "YuklaPro.exe") == OLD["YuklaPro.exe"]
 
 
 def test_apply_rolls_back_on_error(tmp_path, monkeypatch):
@@ -205,10 +205,10 @@ def test_finish_relaunches(tmp_path, monkeypatch):
     sdir = su.stage(su.make_plan(info, old_root, can_write=True), old_root, get=_fake_get(files))
     started = []
     monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: started.append(args))
-    exe = os.path.join(old_root, "MusicYukla.exe")
+    exe = os.path.join(old_root, "YuklaPro.exe")
     assert su.finish(sdir, exe, ["--resume"]) == "ok"
     assert started == [[exe, "--resume"]]
-    assert _read(old_root, "MusicYukla.exe") == NEW["MusicYukla.exe"]
+    assert _read(old_root, "YuklaPro.exe") == NEW["YuklaPro.exe"]
 
 
 def test_finish_full_runs_installer(tmp_path, monkeypatch):
@@ -218,13 +218,13 @@ def test_finish_full_runs_installer(tmp_path, monkeypatch):
     sdir = su.stage(su.make_plan(info, old_root, can_write=False), old_root, get=_fake_get(files))
     started = []
     monkeypatch.setattr(subprocess, "Popen", lambda args, **kw: started.append(args))
-    assert su.finish(sdir, os.path.join(old_root, "MusicYukla.exe"), ["--resume"]) == "installer"
-    assert started[0][0].endswith("MusicYukla-Setup-9.1.0.exe") and "/RELAUNCH" in started[0]
-    assert _read(old_root, "MusicYukla.exe") == OLD["MusicYukla.exe"]
+    assert su.finish(sdir, os.path.join(old_root, "YuklaPro.exe"), ["--resume"]) == "installer"
+    assert started[0][0].endswith("YuklaPro-Setup-9.1.0.exe") and "/RELAUNCH" in started[0]
+    assert _read(old_root, "YuklaPro.exe") == OLD["YuklaPro.exe"]
 
 
 def test_portable_swap(tmp_path):
-    exe = str(tmp_path / "MusicYukla-Portable.exe")
+    exe = str(tmp_path / "YuklaPro-Portable.exe")
     with open(exe, "wb") as f:
         f.write(b"old")
     sdir = tmp_path / "s"
@@ -244,7 +244,7 @@ def test_main_finish_update_exits(tmp_path, monkeypatch):
     codes = []
     main.finish_update("staged", ["--resume"], exit_=codes.append)
     assert calls == [("staged", ["--resume"])] and codes == [0]
-    with open(os.path.join(os.environ["APPDATA"], "MusicYukla", "error.log"), encoding="utf-8") as f:
+    with open(os.path.join(os.environ["APPDATA"], "YuklaPro", "error.log"), encoding="utf-8") as f:
         assert "OSError: x" in f.read()
 
 

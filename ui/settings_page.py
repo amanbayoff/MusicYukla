@@ -103,6 +103,29 @@ class SettingsPage(ScrollPage):
         self.sp_len.valueChanged.connect(lambda v: s.set("max_name_len", int(v)))
         form.addRow(t("s_maxlen"), self.sp_len)
 
+        # "YouTube'ga kirish": foydalanuvchining o'z brauzeri orqali (cookies.txt qo'lda kerak emas)
+        self.yt = getattr(ctx.app_ctx, "yt_login", None)
+        self.cmb_browser = QComboBox()
+        for b in (self.yt.browsers() if self.yt else []):
+            self.cmb_browser.addItem(b["name"], b["id"])
+        self.btn_yt = button(t("login_btn"), "Primary")
+        self.btn_yt.clicked.connect(self._yt_clicked)
+        self.btn_yt_logout = button(t("yt_logout"))
+        self.btn_yt_logout.clicked.connect(self._yt_logout)
+        yrow = QHBoxLayout()
+        yrow.addWidget(self.cmb_browser, 1)
+        yrow.addWidget(self.btn_yt)
+        yrow.addWidget(self.btn_yt_logout)
+        ybox = QVBoxLayout()
+        ybox.setSpacing(6)
+        ybox.addLayout(yrow)
+        self.lbl_yt = label("", "Small", wrap=True)
+        ybox.addWidget(self.lbl_yt)
+        form.addRow(t("s_yt_account"), ybox)
+        if self.yt is not None:
+            self.yt.changed.connect(self._yt_changed)
+        self._yt_changed()
+
         self.cmb_cookies = QComboBox()
         for val, text in (("", t("cookies_none")), ("file", t("cookies_file_opt")), ("firefox", "Firefox"),
                           ("edge", "Microsoft Edge"), ("chrome", "Google Chrome"), ("opera", "Opera"),
@@ -396,10 +419,42 @@ class SettingsPage(ScrollPage):
         run_async(updater.update, on_done=done, on_error=fail, on_progress=prog)
 
     def focus_cookies(self):
-        """"Kukilarni ulash" taklifidan kelinganda: kukilar qatoriga o'tib, ro'yxatni ochadi."""
-        self.scroll.ensureWidgetVisible(self.cmb_cookies, 50, 200)
-        self.cmb_cookies.setFocus()
-        self.cmb_cookies.showPopup()
+        """"YouTube'ga kirish" taklifidan kelinganda: hisob qatoriga o'tib, kirishni boshlaydi."""
+        self.scroll.ensureWidgetVisible(self.btn_yt, 50, 200)
+        if self.yt is not None and self.yt.state != "running":
+            self._yt_clicked()
+
+    def _yt_clicked(self):
+        if self.yt is None:
+            return
+        if self.yt.state == "running":
+            self.yt.cancel()
+        else:
+            self.yt.start(self.cmb_browser.currentData() or "")
+
+    def _yt_logout(self):
+        if self.yt is not None:
+            self.yt.logout()
+
+    def _yt_changed(self):
+        yt = self.yt
+        running = bool(yt) and yt.state == "running"
+        self.btn_yt.setText(t("yt_cancel") if running else t("login_btn"))
+        self.btn_yt.setEnabled(bool(yt))
+        self.cmb_browser.setEnabled(not running)
+        self.cmb_browser.setVisible(self.cmb_browser.count() > 1)
+        self.btn_yt_logout.setVisible(bool(yt) and not running and yt.info() is not None)
+        self.lbl_yt.setText(yt.text() if yt else t("yt_not_connected"))
+        ok = bool(yt) and yt.state == "idle" and yt.info() is not None
+        err = bool(yt) and yt.state == "error"
+        self.lbl_yt.setStyleSheet(f"color: {C['ok']};" if ok else f"color: {C['err']};" if err else "")
+        # pastdagi "kukilar manbai" ham yangilansin (kirish faylni ulaydi, chiqish o'chiradi)
+        if hasattr(self, "cmb_cookies"):
+            self.cmb_cookies.blockSignals(True)
+            self.cmb_cookies.setCurrentIndex(max(0, self.cmb_cookies.findData(
+                self.ctx.settings.get("cookies_browser"))))
+            self.cmb_cookies.blockSignals(False)
+            self._cookie_hint()
 
     def _app_changed(self):
         from .app_update import AVAILABLE, CHECKING, DOWNLOADING, READY

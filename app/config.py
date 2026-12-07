@@ -1,4 +1,4 @@
-"""Sozlamalar (JSON, %APPDATA%/MusicYukla/settings.json)."""
+"""Sozlamalar (JSON, %APPDATA%/YuklaPro/settings.json)."""
 from __future__ import annotations
 
 import json
@@ -20,7 +20,7 @@ def auto_parallel(cpu_count: int | None = None) -> int:
 RATE_LIMITS = (0, 512, 1024, 2048, 5120, 10240)  # KB/s
 
 DEFAULTS = {
-    "download_dir": "",          # bo'sh bo'lsa: Music/MusicYukla
+    "download_dir": "",          # bo'sh bo'lsa: Music/YuklaPro
     "language": "uz",            # uz | ru
     "theme": "system",           # system | dark | light
     "quality": 320,              # kbps
@@ -47,6 +47,7 @@ DEFAULTS = {
     "home_top": 50,
     "volume": 80,
     "cookies_browser": "",        # "", firefox, edge, chrome, brave..., "file" (cookies.txt)
+    "yt_login": "",               # "YouTube'ga kirish" natijasi: JSON {browser, name, time} yoki ""
     "cookies_file": "",           # cookies.txt (Netscape formati) yo'li
     "fmt_mode": "video",          # video | audio | original
     "fmt_height": 0,              # 0 = eng yaxshi

@@ -1,9 +1,9 @@
-; MusicYukla o'rnatuvchisi (Inno Setup 6). Yig'ish: build.bat (oxirgi qadam)
-; yoki qo'lda: ISCC.exe installer.iss  ->  dist\MusicYukla-Setup-<versiya>.exe
+; YuklaPro o'rnatuvchisi (Inno Setup 6). Yig'ish: build.bat (oxirgi qadam)
+; yoki qo'lda: ISCC.exe installer.iss  ->  dist\YuklaPro-Setup-<versiya>.exe
 
-#define AppName "MusicYukla"
+#define AppName "YuklaPro"
 #ifndef AppVersion
-  #define AppVersion "1.3.1"
+  #define AppVersion "1.4.0"
 #endif
 
 [Setup]
@@ -38,6 +38,11 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [InstallDelete]
+; eski nom (MusicYukla, 1.3.x gacha): yorliqlar va exe qolib ketmasin
+Type: files; Name: "{autoprograms}\MusicYukla.lnk"
+Type: files; Name: "{autodesktop}\MusicYukla.lnk"
+Type: files; Name: "{app}\MusicYukla.exe"
+Type: files; Name: "{app}\MusicYukla.exe.old-update"
 ; yangilashda eski versiyaning kutubxonalari aralashib qolmasin
 Type: filesandordirs; Name: "{app}\_internal"
 
@@ -53,6 +58,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppName}.exe"; Tasks: deskt
 [Registry]
 ; "Windows bilan birga ishga tushish" yozuvini dastur o'zi yaratadi (Sozlamalar); o'chirishda olib tashlanadi
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#AppName}"; Flags: uninsdeletevalue dontcreatekey
+
+; eski nomdagi autostart yozuvi (dastur yoqilgan bo'lsa birinchi ochilishda yangisini o'zi yozadi)
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "MusicYukla"; Flags: deletevalue
 
 [Run]
 Filename: "{app}\{#AppName}.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

@@ -1,6 +1,6 @@
 import sys, os, json, importlib.util
 spec = importlib.util.spec_from_file_location("config100", os.path.join(sys.argv[1], "app", "config100.py"))
-src = open(spec.origin, encoding="utf-8-sig").read().replace("from .paths import data_dir", "def data_dir(): return os.path.join(os.environ['APPDATA'], 'MusicYukla')")
+src = open(spec.origin, encoding="utf-8-sig").read().replace("from .paths import data_dir", "def data_dir(): return os.path.join(os.environ['APPDATA'], 'YuklaPro')")
 ns = {"__name__": "config100"}; exec(compile(src, "config100", "exec"), ns)
 os.environ["APPDATA"] = sys.argv[2]
 S = ns["Settings"]()
