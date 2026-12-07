@@ -95,6 +95,8 @@ def fake_processor(track, dest, *, kbps, number, total, width, translit, max_len
             from app.downloader import Cancelled
             raise Cancelled()
         progress((i + 1) / 5)
+        if hasattr(progress, "bytes"):
+            progress.bytes((i + 1) * 4000, 20000)
         time.sleep(0.02)
     attempts[track.video_id] = attempts.get(track.video_id, 0) + 1
     if track.video_id in ("a3",) and attempts[track.video_id] == 1:
@@ -449,7 +451,7 @@ tb.click()
 wait(lambda: pb.items[0].status == _DONE, name="resume one")
 pump(100)
 check(pb.items[0].status == _DONE and pb.items[1].status == _PAUSE, "Yuklashlar: ▶ faqat shu elementni davom ettirdi")
-check(not card.toggles["p0"].isVisible(), "Yuklashlar: tugagan elementda tugma yashirildi")
+check("p0" not in card.toggles and card.tree.itemWidget(card.items["p0"], 3) is None, "Yuklashlar: tugagan elementda tugma yashirildi")
 win.downloads.btn_resume_all.click()
 wait(lambda: pb.complete, name="resume all")
 check(pb.complete and all(it.status == _DONE for it in pb.items), "Yuklashlar: hammasini davom ettirish")
@@ -773,6 +775,66 @@ pump(50)
 check(ctx.settings.get("cookies_browser") == "" and not os.path.exists(_bl.cookies_path())
       and _sp.lbl_yt.text() == t("yt_not_connected") and _sp.cmb_cookies.currentData() == "",
       "YouTube hisobi: 'Chiqish' kukilarni o'chiradi")
+
+# ---------------- Yuklashlar: hajm, tezlik, qolgan vaqt va saralash
+from types import SimpleNamespace as _NS  # noqa: E402
+from app.downloader import Item as _Item  # noqa: E402
+from app.models import ST_DONE as _SD, ST_RUN as _SR, ST_WAIT as _SW  # noqa: E402
+from app.rate import fmt_eta as _feta, fmt_size as _fsz  # noqa: E402
+from app.models import Track as _Tr  # noqa: E402
+import ui.downloads_page as _dpm  # noqa: E402
+win.show_page(DOWNLOADS)
+_dp = win.downloads
+_done = [it for bb in ctx.manager.batches for it in bb.items if it.status == _SD and not bb.zip and it.path]
+check(bool(_done) and all(it.size > 0 for it in _done), "Yuklashlar: tayyor fayl hajmi saqlanadi")
+_bc = _dp.cards[_done[0].__dict__ and next(bb.id for bb in ctx.manager.batches if _done[0] in bb.items)]
+_row = _bc.items[_done[0].track.video_id].text(2)
+check(_fsz(_done[0].size) in _row, f"Yuklashlar: tayyor qatorda hajm ko'rinadi ({_row})")
+_r1 = _Item(track=_Tr("r1", "Bir", ["A"]), status=_SR)
+_r1.meter.update(0, 10 * 1024 * 1024, now=0.0)
+_r1.meter.update(2 * 1024 * 1024, 10 * 1024 * 1024, now=1.0)
+_det = _dpm.item_detail(_r1)
+check(_det == f"2.0 MB / 10.0 MB · 2.0 MB/s · {_feta(4)}", f"Yuklashlar: qatorda hajm/tezlik/qolgan vaqt ({_det})")
+_d1 = _Item(track=_Tr("r2", "Ikki", ["A"]), status=_SD, size=6 * 1024 * 1024)
+_w1 = _Item(track=_Tr("r3", "Uch", ["A"]), status=_SW)
+_br = _dpm.batch_rate(_NS(items=[_r1, _d1, _w1]))
+check(_br["estimated"] and _br["total"] == 24 * 1024 * 1024 and _br["done"] == 8 * 1024 * 1024
+      and abs(_br["eta"] - 8.0) < 0.01, f"Yuklashlar: partiya bo'yicha umumiy hajm va qolgan vaqt {_br}")
+import dataclasses as _dc  # noqa: E402
+_fbc = _dpm.BatchCard(_dc.replace(ctx.manager.batches[0], items=[_r1, _d1, _w1], finished=False), ctx.manager)
+check("MB/s" in _fbc.stats.text() and "qoldi" in _fbc.stats.text(), f"Yuklashlar: kartada tezlik ({_fbc.stats.text()})")
+_fbc.deleteLater()
+
+
+def _set_sort(k):
+    _dp.sort.setCurrentIndex(_dpm.SORTS.index(k))
+    pump(20)
+
+
+_bs = {bb.id: bb for bb in ctx.manager.batches if bb.id in _dp.cards}
+_set_sort("old")
+check(_dp.card_order() == [x.id for x in sorted(_bs.values(), key=lambda x: x.created)], "Saralash: avval eskilari")
+check(ctx.settings.get("dl_sort") == "old", "Saralash: tanlov saqlanadi")
+_set_sort("name")
+check(_dp.card_order() == [x.id for x in sorted(_bs.values(), key=lambda x: x.name.casefold())], "Saralash: nomi bo'yicha")
+_set_sort("big")
+_tot = [_dpm.batch_rate(_bs[i])["total"] for i in _dp.card_order()]
+_kn = [x for x in _tot if x]
+check(_kn == sorted(_kn, reverse=True) and _tot[:len(_kn)] == _kn, f"Saralash: hajmi katta avval {_tot}")
+_set_sort("new")
+check(_dp.card_order() == [x.id for x in sorted(_bs.values(), key=lambda x: -x.created)], "Saralash: avval yangilari")
+_dp._tab(1)
+_set_sort("name")
+_hn = [_dp.hist.topLevelItem(i).text(1).casefold() for i in range(_dp.hist.topLevelItemCount())]
+check(len(_hn) > 1 and _hn == sorted(_hn, key=lambda x: x.strip(" -")), "Saralash: tarix nomi bo'yicha")
+check(any(_dp.hist.topLevelItem(i).text(2).endswith("KB") for i in range(_dp.hist.topLevelItemCount())),
+      "Tarix: hajm ustuni")
+shot("46_history_sorted")
+_set_sort("new")
+_dp._tab(0)
+shot("47_downloads_sizes")
+check(all(not _c.toggles for _c in _dp.cards.values() if _c.batch.finished and _c.batch.complete),
+      "Yuklashlar: tugagan partiyalarda ⏸ tugmalari yo'q")
 
 # ---------------- Pleer: oqim ochilmasa zaxira yuklanayotganda xato chiqmasin (InvalidMedia + errorOccurred)
 import ui.player as _plm  # noqa: E402

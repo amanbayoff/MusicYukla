@@ -46,6 +46,7 @@ DEFAULTS = {
     "home_country": "UZ",
     "home_top": 50,
     "volume": 80,
+    "dl_sort": "new",             # Yuklashlar sahifasida saralash: new | old | big | small | name
     "cookies_browser": "",        # "", firefox, edge, chrome, brave..., "file" (cookies.txt)
     "yt_login": "",               # "YouTube'ga kirish" natijasi: JSON {browser, name, time} yoki ""
     "cookies_file": "",           # cookies.txt (Netscape formati) yo'li

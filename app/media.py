@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from .i18n import language, t
 from .models import Track
 from .paths import cache_dir
+from .rate import report_bytes
 from .textutil import _norm_simple, clean_title, make_filename, sanitize_filename
 
 # testlar uchun qo'shimcha yt-dlp sozlamalari (masalan enable_file_urls)
@@ -401,6 +402,7 @@ def _download_image(m: Media, workdir: str, cancel, progress) -> str:
                 raise Cancelled()
             f.write(chunk)
             got += len(chunk)
+            report_bytes(progress, got, total or got)
             if progress and total:
                 progress(0.05 + 0.9 * got / total)
     return path
@@ -431,14 +433,22 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
     def p(x):
         if progress:
             progress(max(0.01, min(1.0, x)))
+    p.bytes = getattr(progress, "bytes", None)
 
     try:
         if mode == "image":
             src = _download_image(m, work, cancel, p)
         else:
+            parts: dict[str, tuple[int, int]] = {}  # video va audio alohida fayl: hajmlar jamlanadi
+
             def hook(d):
                 if cancel is not None and cancel.is_set():
                     raise Cancelled()
+                if d.get("status") in ("downloading", "finished"):
+                    tot = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                    got = d.get("downloaded_bytes", 0) or (tot if d.get("status") == "finished" else 0)
+                    parts[d.get("filename") or ""] = (int(got or 0), int(tot or got or 0))
+                    report_bytes(progress, sum(x[0] for x in parts.values()), sum(x[1] for x in parts.values()))
                 if d.get("status") == "downloading":
                     tot = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
                     if tot:

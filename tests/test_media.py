@@ -143,3 +143,19 @@ def test_dedupe_videos_unknown_views():
     assert [m.base for m in out] == ["youtube:2"]
     out, _ = dedupe_videos([M(1, 500, 100), M(2, 500, 300)])
     assert [m.base for m in out] == ["youtube:2"]
+
+
+def test_progress_reports_bytes(server, tmp_path):
+    """Yuklashlar sahifasi uchun: yt-dlp va rasm yuklovchisi baytlarni (yuklangan, umumiy) uzatadi."""
+    seen = []
+
+    def prog(x):
+        pass
+    prog.bytes = lambda d, t: seen.append((d, t))
+    m = media.analyze(server + "/clip.mp4")["items"][0]
+    media.process_media(with_opts(m, {"mode": "video"}), str(tmp_path / "v"), progress=prog)
+    assert seen and seen[-1][0] == seen[-1][1] > 1000
+    seen.clear()
+    img = media.analyze(server + "/pin.html")["items"][0]
+    media.process_media(with_opts(img, {"mode": "video"}), str(tmp_path / "i"), progress=prog)
+    assert seen and seen[-1][0] == seen[-1][1] > 1000

@@ -4,6 +4,18 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.4.2 — 2026-12-07
+
+### Yangi
+- **Yuklashlarda hajm, tezlik va qolgan vaqt**: har bir fayl qatorida "12.3 / 27.5 MB · 2.4 MB/s · 0:07 qoldi",
+  tayyor fayllarda hajmi; partiya kartasida umumiy hajm, tezlik va taxminiy qolgan vaqt. Qo'shiq, video, audio va
+  rasm - hammasida ishlaydi.
+- **Saralash** (Navbat va Tarix): avval yangilari, avval eskilari, hajmi kattasi yoki kichigi avval, nomi bo'yicha.
+  Tanlov eslab qolinadi. Tarixda "Hajmi" ustuni qo'shildi.
+
+### Tuzatildi
+- Tugagan fayllar qatorida keraksiz ⏸ tugmasi qayta paydo bo'lib qolardi.
+
 ## 1.4.1 — 2026-12-07
 
 ### Tuzatildi

@@ -6,11 +6,13 @@ import os
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
                                QProgressBar, QStackedWidget, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from app.i18n import t
+from app.downloader import file_size
+from app.rate import fmt_eta, fmt_size, fmt_speed
 from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP, ST_WAIT
 
 from .pages import ScrollPage
@@ -19,6 +21,52 @@ from .widgets import ask, button, label, refresh_icon
 
 _ST_KEY = {ST_WAIT: "st_wait", ST_RUN: "st_run", ST_DONE: "st_done", ST_ERR: "st_error",
            ST_SKIP: "st_skip", ST_CANCEL: "st_cancel", ST_PAUSE: "st_pause", ST_NET: "st_net"}
+
+
+SORTS = ("new", "old", "big", "small", "name")
+
+
+def item_bytes(it) -> int:
+    """Element hajmi (bayt): tayyor bo'lsa fayl hajmi, yuklanayotgan bo'lsa ma'lum umumiy hajm; noma'lum - 0."""
+    return int(getattr(it, "size", 0) or it.meter.total or 0)
+
+
+def item_detail(it) -> str:
+    """Element qatori uchun: "12.3 / 27.5 MB · 2.4 MB/s · 0:07 qoldi" yoki tayyorida faqat hajm."""
+    m = it.meter
+    parts = []
+    if it.status == ST_RUN:
+        if m.total:
+            parts.append(f"{fmt_size(m.done)} / {fmt_size(m.total)}")
+        if m.speed > 0:
+            parts.append(fmt_speed(m.speed))
+        if m.eta >= 0:
+            parts.append(fmt_eta(m.eta))
+    elif it.status == ST_DONE and item_bytes(it):
+        parts.append(fmt_size(item_bytes(it)))
+    return " · ".join(parts)
+
+
+def batch_rate(b) -> dict:
+    """Partiya bo'yicha: umumiy tezlik, yuklangan/umumiy hajm va qolgan vaqt.
+    Hajmi hali noma'lum (navbatdagi) elementlar ma'lum hajmlarning o'rtachasi bilan taxmin qilinadi."""
+    speed = sum(it.meter.speed for it in b.items if it.status == ST_RUN)
+    known, done, unknown = [], 0, 0
+    for it in b.items:
+        if it.status in (ST_ERR, ST_CANCEL, ST_SKIP):
+            continue
+        n = item_bytes(it)
+        if n:
+            known.append(n)
+            done += n if it.status == ST_DONE else min(n, it.meter.done if it.status == ST_RUN else 0)
+        elif it.status != ST_DONE:
+            unknown += 1
+    total = sum(known)
+    estimated = bool(unknown and known)
+    if estimated:
+        total += unknown * total / len(known)
+    eta = (total - done) / speed if speed > 0 and total > done else -1
+    return {"speed": speed, "done": done, "total": int(total), "eta": eta, "estimated": estimated}
 
 
 def open_folder(path: str):
@@ -59,7 +107,7 @@ class BatchCard(QFrame):
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        self.tree.setColumnWidth(2, 260)
+        self.tree.setColumnWidth(2, 400)
         hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
         self.tree.setColumnWidth(3, 44)
         self.items: dict[str, QTreeWidgetItem] = {}
@@ -68,12 +116,6 @@ class BatchCard(QFrame):
             row = QTreeWidgetItem([str(i), f"{it.track.artist_text} - {it.track.title}", "", ""])
             self.items[it.track.video_id] = row
             self.tree.addTopLevelItem(row)
-            tb = button("", "Icon", "pause", tooltip=t("pause"))
-            tb.setAccessibleName(t("pause"))
-            tb.setFixedSize(32, 26)
-            tb.clicked.connect(lambda _=False, x=it: self._toggle(x))
-            self.tree.setItemWidget(row, 3, tb)
-            self.toggles[it.track.video_id] = tb
         self.tree.setFixedHeight(min(300, 34 + 30 * len(batch.items)))
         self.tree.setVisible(True)
         self.btn_toggle = button("▾", "Link")
@@ -104,6 +146,25 @@ class BatchCard(QFrame):
             self.update_item(it.track.video_id)
         self.update_batch()
 
+    def _sync_toggle(self, it, row):
+        """⏸/▶ tugmasi faqat tugamagan elementlarda. Tugaganda olib tashlanadi: yashirish yetmaydi -
+        QTreeWidget qator vidjetlarini joylashtirishda qayta ko'rsatib yuboradi."""
+        vid = it.track.video_id
+        tb = self.toggles.get(vid)
+        if it.status in ST_FINAL:
+            if tb is not None:
+                self.tree.removeItemWidget(row, 3)
+                del self.toggles[vid]
+            return None
+        if tb is None:
+            tb = button("", "Icon", "pause", tooltip=t("pause"))
+            tb.setAccessibleName(t("pause"))
+            tb.setFixedSize(32, 26)
+            tb.clicked.connect(lambda _=False, x=it: self._toggle(x))
+            self.tree.setItemWidget(row, 3, tb)
+            self.toggles[vid] = tb
+        return tb
+
     def _toggle(self, it):
         if it.status == ST_PAUSE:
             self.manager.resume_item(self.batch.id, it.uid)
@@ -126,6 +187,9 @@ class BatchCard(QFrame):
         txt = t(_ST_KEY.get(it.status, "st_wait"))
         if it.status == ST_RUN:
             txt += f" {int(it.progress * 100)}%"
+        det = item_detail(it)
+        if det:
+            txt += " · " + det
         if it.message:
             txt += f" — {it.message}"
         row.setText(2, txt)
@@ -133,10 +197,9 @@ class BatchCard(QFrame):
         row.setToolTip(1, it.path or "")
         col = {ST_DONE: C["ok"], ST_ERR: C["err"], ST_RUN: C["text"], ST_NET: C["text"]}.get(it.status, C["text2"])
         row.setForeground(2, QColor(col))
-        tb = self.toggles.get(video_id)
+        tb = self._sync_toggle(it, row)
         if tb is not None:
             paused = it.status == ST_PAUSE
-            tb.setVisible(it.status not in ST_FINAL)
             if tb.property("icon_name") != ("play" if paused else "pause"):
                 tb.setProperty("icon_name", "play" if paused else "pause")
                 tb.setToolTip(t("resume" if paused else "pause"))
@@ -147,7 +210,16 @@ class BatchCard(QFrame):
         b = self.batch
         c = b.counts()
         self.bar.setValue(int(b.overall() * 1000))
-        self.stats.setText(t("batch_stats", done=c[ST_DONE], total=b.total, err=c[ST_ERR], skip=c[ST_SKIP]))
+        stats = t("batch_stats", done=c[ST_DONE], total=b.total, err=c[ST_ERR], skip=c[ST_SKIP])
+        r = batch_rate(b)
+        if r["total"]:
+            pre = "≈" if r["estimated"] else ""
+            stats += f" · {fmt_size(r['done'])} / {pre}{fmt_size(r['total'])}"
+        if r["speed"] > 0:
+            stats += " · " + fmt_speed(r["speed"])
+        if r["eta"] >= 0:
+            stats += " · " + ("~" if r["estimated"] else "") + fmt_eta(r["eta"])
+        self.stats.setText(stats)
         pending = any(x.status in ST_PENDING for x in b.items)
         paused = c[ST_PAUSE]
         if pending:
@@ -191,6 +263,14 @@ class DownloadsPage(ScrollPage):
             tabs.addWidget(b)
         self.tab_q.setChecked(True)
         tabs.addStretch(1)
+        tabs.addWidget(label(t("sort_by"), "Muted"))
+        self.sort = QComboBox()
+        for k in SORTS:
+            self.sort.addItem(t("sort_" + k), k)
+        cur = ctx.settings.get("dl_sort")
+        self.sort.setCurrentIndex(SORTS.index(cur) if cur in SORTS else 0)
+        tabs.addWidget(self.sort)
+        tabs.addSpacing(8)
         self.btn_pause_all = button(t("pause_all"), None, "pause")
         self.btn_resume_all = button(t("resume_all"), None, "play")
         self.btn_cancel_all = button(t("cancel_all"))
@@ -232,21 +312,23 @@ class DownloadsPage(ScrollPage):
         self.stack.addWidget(qw)
         # tarix
         self.hist = QTreeWidget()
-        self.hist.setColumnCount(3)
-        self.hist.setHeaderLabels(["", t("songs"), ""])
+        self.hist.setColumnCount(4)
+        self.hist.setHeaderLabels([t("date_col"), t("songs"), t("size_col"), t("path_col")])
         self.hist.setRootIsDecorated(False)
         self.hist.setUniformRowHeights(True)
         h = self.hist.header()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        h.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        self.hist.setColumnWidth(2, 320)
+        h.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
+        self.hist.setColumnWidth(3, 320)
         self.hist.itemDoubleClicked.connect(lambda it, _c: open_folder(it.data(0, Qt.ItemDataRole.UserRole)))
         self.hist.setMinimumHeight(500)
         self.stack.addWidget(self.hist)
         self.lay.addWidget(self.stack, 1)
 
         self.grp.idClicked.connect(self._tab)
+        self.sort.currentIndexChanged.connect(self._sort_changed)
         self.btn_cancel_all.clicked.connect(self._cancel_all)
         self.btn_pause_all.clicked.connect(self.manager.pause_all)
         self.btn_resume_all.clicked.connect(self.manager.resume_all)
@@ -258,6 +340,7 @@ class DownloadsPage(ScrollPage):
         self.manager.item_changed.connect(self._item)
         self.manager.batch_changed.connect(self._batch)
         self.manager.batch_finished.connect(self._batch)
+        self.manager.batch_finished.connect(lambda _bid: self.sort_key() in ("big", "small") and self._resort())
         self.manager.history_changed.connect(self._hist_dirty)
         self._hist_stale = True
         for b in self.manager.batches:
@@ -304,6 +387,46 @@ class DownloadsPage(ScrollPage):
         self.cards[batch.id] = card
         self.qlay.insertWidget(0, card)
         self.empty.hide()
+        self._resort()
+
+    # ------------------------------------------------------------ saralash
+    def sort_key(self) -> str:
+        return self.sort.currentData() or "new"
+
+    def _sort_changed(self, *_):
+        self.ctx.settings.set("dl_sort", self.sort_key())
+        self._resort()
+        self._hist_stale = True
+        if self.stack.currentIndex() == 1:
+            self._fill_history()
+
+    def _batch_order(self) -> list:
+        k = self.sort_key()
+        cards = list(self.cards.values())
+        if k == "name":
+            return sorted(cards, key=lambda c: c.batch.name.casefold())
+        if k in ("big", "small"):
+            # hajmi noma'lum partiyalar har doim oxirida
+            known = [c for c in cards if batch_rate(c.batch)["total"]]
+            rest = [c for c in cards if c not in known]
+            known.sort(key=lambda c: batch_rate(c.batch)["total"], reverse=(k == "big"))
+            return known + sorted(rest, key=lambda c: -c.batch.created)
+        return sorted(cards, key=lambda c: c.batch.created, reverse=(k != "old"))
+
+    def _resort(self):
+        for i, card in enumerate(self._batch_order()):
+            if self.qlay.indexOf(card) != i:
+                self.qlay.removeWidget(card)
+                self.qlay.insertWidget(i, card)
+
+    def card_order(self) -> list[str]:
+        """Ekrandagi partiyalar tartibi (id) - testlar uchun."""
+        out = []
+        for i in range(self.qlay.count()):
+            w = self.qlay.itemAt(i).widget()
+            if isinstance(w, BatchCard):
+                out.append(w.batch.id)
+        return out
 
     def _item(self, bid, vid):
         c = self.cards.get(bid)
@@ -338,13 +461,27 @@ class DownloadsPage(ScrollPage):
         self.hist.clear()
         items = self.ctx.history.recent(500)
         if not items:
-            self.hist.addTopLevelItem(QTreeWidgetItem(["", t("hist_empty"), ""]))
+            self.hist.addTopLevelItem(QTreeWidgetItem(["", t("hist_empty"), "", ""]))
             return
-        for x in items:
+        rows = [(x, file_size(x.get("path", ""))) for x in items]
+        name = lambda x: f"{x.get('artist', '')} - {x.get('title', '')}".strip(" -").casefold()  # noqa: E731
+        k = self.sort_key()
+        if k == "old":
+            rows.sort(key=lambda r: r[0].get("time", 0))
+        elif k in ("big", "small"):
+            # fayli yo'q (ko'chirilgan/ZIP) yozuvlar oxirida
+            rows.sort(key=lambda r: (r[1] == 0, -r[1] if k == "big" else r[1]))
+        elif k == "name":
+            rows.sort(key=lambda r: name(r[0]))
+        else:
+            rows.sort(key=lambda r: -r[0].get("time", 0))
+        for x, size in rows:
             when = datetime.datetime.fromtimestamp(x.get("time", 0)).strftime("%d.%m.%Y %H:%M")
-            it = QTreeWidgetItem([when, f"{x.get('artist', '')} - {x.get('title', '')}", x.get("path", "")])
+            it = QTreeWidgetItem([when, f"{x.get('artist', '')} - {x.get('title', '')}",
+                                  fmt_size(size) if size else "—", x.get("path", "")])
+            it.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             it.setData(0, Qt.ItemDataRole.UserRole, x.get("path", ""))
-            it.setToolTip(2, x.get("path", ""))
+            it.setToolTip(3, x.get("path", ""))
             self.hist.addTopLevelItem(it)
 
     def _clear_history(self):

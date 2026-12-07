@@ -189,3 +189,12 @@ ochilmasligi (googlevideo/HLS + Qt FFmpeg) tekshirilmagan - zaxira 3-4 s oladi. 
 (FramelessWindowHint + Min/Max hint, startSystemMove/Resize, chet tutqichlari, 1 px chegara, Win11 DWM yumaloq
 burchak). pytest 119/4 skip, smoke 126/126. Windows'da (Snap, panel orqali yig'ish, yoyilganda vazifalar paneli
 yopilmasligi) qo'lda sinalmagan.
+
+### 19 [x]
+1.4.2. Yuklashlar: hajm/tezlik/qolgan vaqt. `app\rate.py`: `RateMeter` (silliqlangan tezlik, ETA), `report_bytes`
+(progress chaqiriluvchisiga `.bytes(done, total)` biriktiriladi - imzolar o'zgarmadi, soxta yuklovchilar buzilmaydi),
+`fmt_size/fmt_speed/fmt_eta` (birliklar i18n'da). yt-dlp hook (audio, video+audio fayllari jamlanadi), rasm yuklovchi
+baytlarni uzatadi. `Item.meter` (saqlanmaydi), `Item.size` (tayyor fayl hajmi, queue.json da saqlanadi). Partiya:
+noma'lum hajmlar o'rtacha bilan taxmin ("≈", "~"). Saralash: `dl_sort` sozlamasi (new/old/big/small/name), navbat
+kartalari va tarix (Hajmi ustuni, fayl hajmi diskdan). Eski bug: tugagan qatorlarda ⏸ qayta ko'rinardi (QTreeWidget
+index widgetlarni qayta show qiladi) - endi tugma olib tashlanadi. pytest 124/4 skip, smoke 139/139.

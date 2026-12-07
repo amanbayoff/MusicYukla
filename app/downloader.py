@@ -21,6 +21,7 @@ from .i18n import t
 from .models import (ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP,
                      ST_WAIT, Track)
 from .paths import cache_dir, find_tool, subprocess_flags
+from .rate import RateMeter, report_bytes
 from .textutil import cyr_to_lat, make_filename, sanitize_filename
 
 
@@ -101,6 +102,13 @@ def process_any(track, dest_dir, **kw):
     return process_track(track, dest_dir, **kw)
 
 
+def file_size(path: str) -> int:
+    try:
+        return os.path.getsize(path) if path and os.path.isfile(path) else 0
+    except OSError:
+        return 0
+
+
 def watch_url(video_id: str) -> str:
     return f"https://www.youtube.com/watch?v={video_id}"
 
@@ -115,6 +123,7 @@ def fetch_audio(video_id: str, workdir: str, cancel: threading.Event | None = No
             raise Cancelled()
         if progress and d.get("status") == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            report_bytes(progress, d.get("downloaded_bytes", 0), total)
             if total:
                 progress(min(1.0, d.get("downloaded_bytes", 0) / total))
 
@@ -441,6 +450,7 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
         def p_dl(x):
             if progress:
                 progress(0.02 + 0.80 * x)
+        p_dl.bytes = getattr(progress, "bytes", None)
 
         src, info = fetch_audio(track.video_id, work, cancel, p_dl)
         if progress:
@@ -584,6 +594,8 @@ class Item:
     stop: threading.Event = field(default_factory=threading.Event, repr=False, compare=False)
     stop_reason: str = ""     # pause | cancel | shutdown
     owned: bool = False       # biror ishchi shu element bilan band (kutish paytida ham)
+    meter: RateMeter = field(default_factory=RateMeter, repr=False, compare=False)  # tezlik/hajm/qolgan vaqt
+    size: int = 0             # tayyor faylning hajmi (bayt), saralash uchun
 
 
 @dataclass
@@ -725,7 +737,7 @@ class DownloadManager(QObject):
                         st = ST_PAUSE
                     items.append(Item(track=track_from_dict(d["track"]), number=d.get("number"), status=st,
                                       message=d.get("message") or "", path=d.get("path") or "",
-                                      uid=d.get("uid") or uuid.uuid4().hex[:12]))
+                                      uid=d.get("uid") or uuid.uuid4().hex[:12], size=int(d.get("size") or 0)))
                 if not items or any(b.id == bd.get("id") for b in self.batches):
                     continue
                 b = Batch(id=bd["id"], name=bd.get("name") or "YuklaPro", items=items, zip=bool(bd.get("zip")),
@@ -1042,6 +1054,12 @@ class DownloadManager(QObject):
                     it.progress = x
                     self._emit_item(b, it)
 
+                def prog_bytes(done, total):
+                    it.meter.update(done, total)
+                    self._emit_item(b, it)
+                prog.bytes = prog_bytes
+                it.meter.reset()
+
                 err = None
                 stopped = False
                 try:
@@ -1051,6 +1069,8 @@ class DownloadManager(QObject):
                         max_len=b.max_len, force=b.force, cancel=it.stop, progress=prog,
                         workdir=item_workdir(it.uid), normalize=b.normalize)
                     it.path, it.progress = path, 1.0
+                    it.size = file_size(path) or it.meter.total
+                    it.meter.speed = 0.0
                     it.status = ST_DONE
                     it.message = "" if fresh else t("st_exists")
                     self.history.add(it.track, path if not b.zip else b.out_dir)
