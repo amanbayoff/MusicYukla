@@ -516,6 +516,36 @@ cbs["normalize"].setChecked(False)
 b_off = ctx.manager.enqueue([_Track(video_id="norm0", title="N", artists=["A"])], "N", False, False, force=True)
 check(b_off is not None and b_off.normalize is False, "Sozlama: tenglash o'chiq -> yangi partiyaga o'tdi")
 cbs["normalize"].setChecked(True)
+# ---------------- Kukilar: cookies.txt fayli
+from PySide6.QtWidgets import QFileDialog  # noqa: E402
+from app import downloader as _dl  # noqa: E402
+
+sp = win.settings_page
+ck = os.path.join(TMP, "cookies.txt")
+with open(ck, "w", encoding="utf-8") as _f:
+    _f.write("# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t4102444800\tSAPISID\tx\n"
+             ".youtube.com\tTRUE\t/\tTRUE\t4102444800\tPREF\ty\n")
+_orig_dlg = QFileDialog.getOpenFileName
+QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: ("", ""))   # foydalanuvchi bekor qildi
+sp.cmb_cookies.setCurrentIndex(sp.cmb_cookies.findData("file"))
+check(sp.cmb_cookies.itemData(sp.cmb_cookies.currentIndex()) == "" and ctx.settings.get("cookies_browser") == "",
+      "Kukilar: fayl tanlanmasa oldingi tanlov qoladi")
+QFileDialog.getOpenFileName = staticmethod(lambda *a, **k: (ck, ""))
+sp.cmb_cookies.setCurrentIndex(sp.cmb_cookies.findData("file"))
+wait(lambda: "✓" in sp.lbl_cookies.text(), 5, "cookie check")
+check(ctx.settings.get("cookies_browser") == "file" and ctx.settings.get("cookies_file") == ck
+      and _dl.COOKIES_BROWSER == "file" and _dl.COOKIES_FILE == ck, "Kukilar: cookies.txt tanlandi va saqlandi")
+check(sp.lbl_cookies.text() == _t("cookies_ok", n=2), f"Kukilar: tekshiruv natijasi ko'rindi: {sp.lbl_cookies.text()}")
+check(not sp.btn_cookie_file.isHidden() and not sp.btn_cookie_check.isHidden(), "Kukilar: 'Faylni tanlash' va 'Tekshirish'")
+win.show_page(SETTINGS)
+shot("28_settings_cookies")
+sp.cmb_cookies.setCurrentIndex(sp.cmb_cookies.findData("brave"))
+check(sp.lbl_cookies.text() == _t("cookies_chromium_warn") and sp.btn_cookie_file.isHidden(),
+      "Kukilar: Brave tanlanganda shifrlash ogohlantirishi")
+sp.cmb_cookies.setCurrentIndex(sp.cmb_cookies.findData(""))
+check(_dl.COOKIES_BROWSER == "" and sp.btn_cookie_check.isHidden(), "Kukilar: 'Ishlatilmasin' ga qaytdi")
+QFileDialog.getOpenFileName = _orig_dlg
+
 if os.name == "nt":
     from app import autostart  # noqa: E402
     check("autostart" in cbs and not cbs["autostart"].isChecked(), "Sozlama: Windows bilan ishga tushish (standart o'chiq)")

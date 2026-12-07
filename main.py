@@ -64,6 +64,7 @@ def main() -> int:
     ctx.history = History()
     from app import downloader
     downloader.COOKIES_BROWSER = ctx.settings.get("cookies_browser")
+    downloader.COOKIES_FILE = ctx.settings.get("cookies_file")
     from app.queue_store import QueueStore, cleanup_partials
     ctx.manager = DownloadManager(ctx.settings, ctx.history, store=QueueStore())
     # tugallanmagan yuklashlar: avtomatik davom (sozlama) yoki qayta ishga tushirishdan keyin (--resume)

@@ -37,6 +37,9 @@ Qoidalar:
       qayta ishga tushirish, YouTube 10 qo'shiq yopib-ochish.
 - [x] 9. Yakun: 1.1.0, README, to'liq tsikl (1.0 ustidan o'rnatish, sozlama/tarix saqlanishi), ochilish vaqti, hisobot.
 
+- [x] 10. Kukilar: Brave/Chrome/Edge kukilari o'qilmaydi (App-Bound Encryption, "Failed to decrypt with DPAPI") ->
+      "cookies.txt fayli" varianti, "Tekshirish" tugmasi, aniq xato xabari.
+
 ## Izohlar
 
 ### 0
@@ -117,3 +120,8 @@ YouTube 429/"Sign in" cheklovi (sun'iy xatolar bilan), bildirishnomaning ekranda
 8-band sinovlari yig'ilgan .exe da emas, `python main.py` da (o'sha kod) o'tkazildi.
 
 Qo'lda tekshirish uchun: README va yakuniy javobdagi 10 qadam.
+### 10
+Sabab: bu kompyuterda Brave yopiq bo'lsa ham `Failed to decrypt with DPAPI` (App-Bound Encryption) - Brave tanlansa har
+yuklash xato berardi. `app\cookies.py`: "cookies.txt fayli" varianti (har oqimga nusxa), "Tekshirish" (YouTube kukilari
+soni va hisobga kirilganmi), Chromium tanlanganda ogohlantirish, aniq xato xabari. Haqiqiy: Brave -> "encrypted",
+cookies.txt bilan YouTube yuklash OK. Versiya 1.1.1.

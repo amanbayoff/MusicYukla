@@ -43,7 +43,8 @@ class _QuietLogger:
         pass
 
 
-COOKIES_BROWSER = ""  # sozlamadan: "", "firefox", "edge", "chrome"
+COOKIES_BROWSER = ""  # sozlamadan: "", "firefox", "edge", "chrome", ..., "file" (cookies.txt)
+COOKIES_FILE = ""     # COOKIES_BROWSER == "file" bo'lsa: cookies.txt yo'li
 
 
 def ytdlp_base_opts() -> dict:
@@ -59,7 +60,11 @@ def ytdlp_base_opts() -> dict:
     ff = find_tool("ffmpeg")
     if ff:
         opts["ffmpeg_location"] = os.path.dirname(ff)  # ffprobe ham shu yerda
-    if COOKIES_BROWSER:
+    if COOKIES_BROWSER == "file":
+        if COOKIES_FILE and os.path.isfile(COOKIES_FILE):
+            from .cookies import thread_copy
+            opts["cookiefile"] = thread_copy(COOKIES_FILE)
+    elif COOKIES_BROWSER:
         opts["cookiesfrombrowser"] = (COOKIES_BROWSER,)
     return opts
 

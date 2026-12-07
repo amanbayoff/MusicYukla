@@ -4,7 +4,7 @@
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.1.0).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.1.1).
 
 ## Papkalar va asosiy fayllar
 - `main.py` — kirish nuqtasi, `--selftest`, `--resume`, `--minimized`, qayta ishga tushirish (`perform_restart`).
@@ -45,4 +45,6 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Tinch yozuvlarda tenglash sekin (+~13 s, dinamik loudnorm); odatiy qo'shiqda +0.7-0.9 s.
 - Portable .exe har ochilishda ~400 MB ni %TEMP% ga ochadi (~2.5 s); installer versiyasi ~0.5 s.
 - GitHub yuklashlari ba'zan osilib qoladi: build.bat'da vaqt cheklovi va qayta urinish bor.
+- Kukilar: Brave/Chrome/Edge/Opera kukilarini yt-dlp Windows'da o'qiy olmaydi (App-Bound Encryption, "Failed to decrypt
+  with DPAPI"). Ishonchli yo'l - `app\cookies.py`: cookies.txt fayli (yoki Firefox). Sozlamalarda "Tekshirish" bor.
 - Offscreen skrinshotlarda shrift yo'q (kvadratlar) — bu normal.

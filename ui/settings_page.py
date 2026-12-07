@@ -1,6 +1,8 @@
 """Sozlamalar sahifasi."""
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit,
                                QSpinBox, QVBoxLayout, QWidget)
@@ -12,6 +14,7 @@ from app import updater
 
 from .async_util import run_async
 from .pages import ScrollPage
+from .theme import C
 from .widgets import button, hsep, label
 
 
@@ -70,12 +73,27 @@ class SettingsPage(ScrollPage):
         form.addRow(t("s_maxlen"), self.sp_len)
 
         self.cmb_cookies = QComboBox()
-        for val, text in (("", t("cookies_none")), ("firefox", "Firefox"), ("edge", "Microsoft Edge"),
-                          ("chrome", "Google Chrome"), ("opera", "Opera"), ("brave", "Brave")):
+        for val, text in (("", t("cookies_none")), ("file", t("cookies_file_opt")), ("firefox", "Firefox"),
+                          ("edge", "Microsoft Edge"), ("chrome", "Google Chrome"), ("opera", "Opera"),
+                          ("brave", "Brave")):
             self.cmb_cookies.addItem(text, val)
         self.cmb_cookies.setCurrentIndex(max(0, self.cmb_cookies.findData(s.get("cookies_browser"))))
         self.cmb_cookies.currentIndexChanged.connect(self._cookies)
-        form.addRow(t("s_cookies"), self.cmb_cookies)
+        self.btn_cookie_file = button(t("cookies_choose"), None, "folder")
+        self.btn_cookie_file.clicked.connect(self._choose_cookie_file)
+        self.btn_cookie_check = button(t("cookies_check"))
+        self.btn_cookie_check.clicked.connect(self.check_cookies)
+        crow = QHBoxLayout()
+        crow.addWidget(self.cmb_cookies, 1)
+        crow.addWidget(self.btn_cookie_file)
+        crow.addWidget(self.btn_cookie_check)
+        cbox = QVBoxLayout()
+        cbox.setSpacing(6)
+        cbox.addLayout(crow)
+        self.lbl_cookies = label("", "Small", wrap=True)   # tanlov izohi va tekshiruv natijasi
+        cbox.addWidget(self.lbl_cookies)
+        form.addRow(t("s_cookies"), cbox)
+        self._cookie_hint()
 
         defaults = QVBoxLayout()
         defaults.setSpacing(8)
@@ -167,8 +185,74 @@ class SettingsPage(ScrollPage):
     def _cookies(self, i):
         from app import downloader
         val = self.cmb_cookies.itemData(i)
+        if val == "file" and not os.path.isfile(self.ctx.settings.get("cookies_file") or ""):
+            if not self._choose_cookie_file():  # fayl tanlanmadi: oldingi tanlovga qaytish
+                self.cmb_cookies.blockSignals(True)
+                self.cmb_cookies.setCurrentIndex(max(0, self.cmb_cookies.findData(
+                    self.ctx.settings.get("cookies_browser"))))
+                self.cmb_cookies.blockSignals(False)
+                return
         self.ctx.settings.set("cookies_browser", val)
         downloader.COOKIES_BROWSER = val
+        self._cookie_hint()
+
+    def _choose_cookie_file(self) -> bool:
+        from app import downloader
+        from app.cookies import clear_copies
+        start = self.ctx.settings.get("cookies_file") or os.path.expanduser("~")
+        path, _ = QFileDialog.getOpenFileName(self, t("cookies_choose"), start, "cookies.txt (*.txt);;* (*)")
+        if not path:
+            return False
+        self.ctx.settings.set("cookies_file", path)
+        self.ctx.settings.set("cookies_browser", "file")   # tekshiruvdan oldin saqlansin
+        downloader.COOKIES_FILE, downloader.COOKIES_BROWSER = path, "file"
+        clear_copies()
+        if self.cmb_cookies.itemData(self.cmb_cookies.currentIndex()) != "file":
+            self.cmb_cookies.blockSignals(True)
+            self.cmb_cookies.setCurrentIndex(self.cmb_cookies.findData("file"))
+            self.cmb_cookies.blockSignals(False)
+        self._cookie_hint()
+        self.check_cookies()
+        return True
+
+    def _cookie_hint(self):
+        from app.cookies import CHROMIUM
+        val = self.ctx.settings.get("cookies_browser")
+        self.btn_cookie_file.setVisible(val == "file")
+        self.btn_cookie_check.setVisible(bool(val))
+        if val == "file":
+            text = t("cookies_file_now", path=self.ctx.settings.get("cookies_file") or "-")
+        elif val in CHROMIUM:
+            text = t("cookies_chromium_warn")
+        elif not val:
+            text = t("cookies_none_hint")
+        else:
+            text = ""
+        self.lbl_cookies.setStyleSheet("")
+        self.lbl_cookies.setText(text)
+
+    def check_cookies(self):
+        """Kukilarni fonda tekshiradi va natijani ko'rsatadi (qiymatlari ko'rsatilmaydi)."""
+        from app.cookies import status
+        val = self.ctx.settings.get("cookies_browser")
+        self.lbl_cookies.setText(t("cookies_checking"))
+
+        def done(st, lbl=self.lbl_cookies):
+            if st["error"]:
+                msg, ok = t("cookies_err_" + st["error"]), False
+            elif not st["ok"]:
+                msg, ok = t("cookies_no_youtube"), False
+            elif not st["login"]:
+                msg, ok = t("cookies_no_login", n=st["count"]), False
+            else:
+                msg, ok = t("cookies_ok", n=st["count"]), True
+            try:
+                lbl.setText(msg)
+                lbl.setStyleSheet(f"color: {C['ok'] if ok else C['err']};")
+            except RuntimeError:
+                pass
+
+        run_async(status, val, self.ctx.settings.get("cookies_file") or "", on_done=done)
 
     def _choose_dir(self):
         d = QFileDialog.getExistingDirectory(self, t("s_folder"), self.ed_dir.text())

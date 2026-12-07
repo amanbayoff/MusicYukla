@@ -39,7 +39,8 @@ DEFAULTS = {
     "home_country": "UZ",
     "home_top": 50,
     "volume": 80,
-    "cookies_browser": "",        # "", firefox, edge, chrome
+    "cookies_browser": "",        # "", firefox, edge, chrome, brave..., "file" (cookies.txt)
+    "cookies_file": "",           # cookies.txt (Netscape formati) yo'li
     "fmt_mode": "video",          # video | audio | original
     "fmt_height": 0,              # 0 = eng yaxshi
     "fmt_container": "mp4",

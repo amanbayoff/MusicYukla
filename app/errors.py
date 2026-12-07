@@ -87,6 +87,10 @@ def friendly(exc: BaseException) -> str:
         return str(exc)
     text = error_text(exc)
 
+    # Brave/Chrome/Edge kukilari shifrlangan (App-Bound Encryption) yoki brauzer topilmadi
+    if "failed to decrypt with dpapi" in text or "app-bound" in text or (
+            "cookie" in text and ("could not copy" in text or "could not find" in text)):
+        return t("err_cookies_read")
     # "Unable to download webpage: HTTP Error 429" - tarmoq xatosi emas, server javobi
     if "http error 429" in text or "too many requests" in text:
         return t("err_429")
