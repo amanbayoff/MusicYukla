@@ -10,7 +10,7 @@ MP3 (320 kbps, ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Xohlasan
 2. Shu papkada `build.bat` ni ikki marta bosing. U kutubxonalarni o'rnatadi, ffmpeg (`tools\fetch_ffmpeg.ps1`:
    BtbN "gpl-shared" yig'masi — `ffmpeg.exe` va `ffprobe.exe` bitta DLL to'plamini ishlatadi; bo'lmasa gyan.dev statik
    yig'masi) va `deno.exe` ni `bin\` ga yuklab oladi va ilovani yig'adi (taxminan 5–10 daqiqa). Natija:
-   - `dist\MusicYukla-Setup-1.1.1.exe` — o'rnatuvchi (tavsiya etiladi). Ichida "bitta papka" (onedir) yig'masi bor:
+   - `dist\MusicYukla-Setup-<versiya>.exe` — o'rnatuvchi (tavsiya etiladi). Ichida "bitta papka" (onedir) yig'masi bor:
      tez ochiladi (~0.5 s), chunki har ochilishda hech narsa vaqtinchalik papkaga ochilmaydi.
    - `dist\MusicYukla-Portable.exe` — ko'chma bitta fayl, o'rnatish shart emas. Har ochilishda ~400 MB ni `%TEMP%`
      ga ochadi, shuning uchun sekinroq ochiladi (~2.5 s).
@@ -28,27 +28,19 @@ GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` pay
 2. Repo'ni yuklang (yopiq repo — GitHub hisobingizga kirgan bo'lishingiz kerak):
    `git clone https://github.com/amanbayoff/MusicYukla.git` va `cd MusicYukla`.
 3. `build.bat` ni ishga tushiring. U hamma narsani o'zi yuklab oladi (kutubxonalar, ffmpeg, deno, Inno Setup) va
-   `dist\MusicYukla-Setup-1.1.1.exe`, `dist\MusicYukla-Portable.exe` ni yig'adi (5–10 daqiqa, internet kerak).
+   `dist\MusicYukla-Setup-<versiya>.exe`, `dist\MusicYukla-Portable.exe` ni yig'adi (5–10 daqiqa, internet kerak).
 4. Tayyor: installerni o'rnating yoki portable .exe ni oching. Tekshirish: `MusicYukla.exe --selftest`.
-## Yangi versiyani GitHub Releases ga chiqarish
-
-1. `app\paths.py` (APP_VERSION) va `installer.iss` (AppVersion) da versiyani oshiring, masalan `1.1.2`.
-2. O'zgarishlarni commit va push qiling: `git add -A`, `git commit -m "..."`, `git push`.
-3. `powershell -ExecutionPolicy Bypass -File tools
-elease.ps1` — skript yig'adi, selftest qiladi va
-   `v1.1.2` relizini yaratadi (Setup + Portable + SHA256SUMS.txt). O'z izohingiz bilan: `-Notes izoh.md`.
-
-Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqat ruxsati borlar ko'radi).
 
 ## Yangi versiyani GitHub Releases ga chiqarish
 
-1. `app\paths.py` (APP_VERSION) va `installer.iss` (AppVersion) da versiyani oshiring, masalan `1.1.2`.
-2. O'zgarishlarni commit va push qiling: `git add -A`, `git commit -m "..."`, `git push`.
-3. `powershell -ExecutionPolicy Bypass -File tools\release.ps1` — skript yig'adi, selftest qiladi va
-   `v1.1.2` relizini yaratadi (Setup + Portable + SHA256SUMS.txt). O'z izohingiz bilan: `-Notes izoh.md`.
+Hammasi GitHub'ning o'zida (kompyuterda Inno Setup yoki GitHub CLI kerak emas):
+1. `app\paths.py` (APP_VERSION) va `installer.iss` (AppVersion) da versiyani oshiring, masalan `1.1.3`.
+2. O'zgarishlar `main` tarmog'iga tushsin (push yoki Pull request -> Merge).
+3. GitHub: Actions -> "Release" -> "Run workflow". Windows serverda yig'iladi, selftest qilinadi va
+   `v<versiya>` relizi yaratiladi (Setup + Portable + SHA256SUMS.txt), ~10-15 daqiqa.
+   Versiya oshirilmasa, "relizi allaqachon bor" deb to'xtaydi.
 
 Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqat ruxsati borlar ko'radi).
-Yangi reliz GitHub'ning o'zida: Actions -> "Release" -> "Run workflow" (versiya `app\paths.py` dan olinadi).
 
 ## Foydalanish
 

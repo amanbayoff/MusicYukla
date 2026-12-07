@@ -41,7 +41,6 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
 - Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) -> commit + push -> GitHub Actions "Release" (Run workflow
   yoki `v<versiya>` tegini push) Windows serverda yig'adi, selftest qiladi va GitHub Release chiqaradi.
-  Qo'lda (o'z kompyuterda): `tools\release.ps1`.
 
 ## Ma'lum muammolar va cheklovlar
 - YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\MusicYukla\ytdlp\`).
