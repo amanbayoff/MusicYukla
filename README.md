@@ -30,6 +30,15 @@ GPU ishlatilsa "GPU dekodlash: d3d11va" deb yoziladi) (yonida `selftest.txt` pay
 3. `build.bat` ni ishga tushiring. U hamma narsani o'zi yuklab oladi (kutubxonalar, ffmpeg, deno, Inno Setup) va
    `dist\MusicYukla-Setup-1.1.1.exe`, `dist\MusicYukla-Portable.exe` ni yig'adi (5–10 daqiqa, internet kerak).
 4. Tayyor: installerni o'rnating yoki portable .exe ni oching. Tekshirish: `MusicYukla.exe --selftest`.
+## Yangi versiyani GitHub Releases ga chiqarish
+
+1. `app\paths.py` (APP_VERSION) va `installer.iss` (AppVersion) da versiyani oshiring, masalan `1.1.2`.
+2. O'zgarishlarni commit va push qiling: `git add -A`, `git commit -m "..."`, `git push`.
+3. `powershell -ExecutionPolicy Bypass -File toolselease.ps1` — skript yig'adi, selftest qiladi va
+   `v1.1.2` relizini yaratadi (Setup + Portable + SHA256SUMS.txt). O'z izohingiz bilan: `-Notes izoh.md`.
+
+Relizlar: https://github.com/amanbayoff/MusicYukla/releases (yopiq repo — faqat ruxsati borlar ko'radi).
+
 ## Foydalanish
 
 - **Bosh sahifa** — O'zbekiston / Qozog'iston / Rossiya top qo'shiqlari (Top 10 / Top 50). Davlat uchun

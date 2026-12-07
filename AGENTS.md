@@ -38,6 +38,8 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Ikki marta tuzalmasa: PROGRESS.md ga "TO'XTADI: sabab" yoz va foydalanuvchiga ayt.
 - Interfeys matnlari faqat o'zbek va rus tilida, faqat `app\i18n.py` orqali. Dizayn: mavjud uslub, qorong'i/yorug' mavzu.
 - Har yangi funksiyaga test.
+- Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
+- Reliz: versiyani oshir -> commit + push -> `toolselease.ps1` (build, selftest, GitHub Release v<versiya>).
 
 ## Ma'lum muammolar va cheklovlar
 - YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\MusicYukla\ytdlp\`).
