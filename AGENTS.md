@@ -40,6 +40,9 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Har yangi funksiyaga test.
 - Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
 - Reliz: versiyani oshir -> commit + push -> `toolselease.ps1` (build, selftest, GitHub Release v<versiya>).
+- Har commitdan keyin `git push` (repo: github.com/amanbayoff/MusicYukla, private).
+- Reliz: versiyani oshir -> commit + push -> `tools
+elease.ps1` (build, selftest, GitHub Release v<versiya>).
 
 ## Ma'lum muammolar va cheklovlar
 - YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\MusicYukla\ytdlp\`).
