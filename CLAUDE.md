@@ -77,6 +77,9 @@ QT_QPA_PLATFORM=offscreen MUSICYUKLA_NO_FIRSTRUN=1 .venv/bin/python tests/smoke_
 Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtiriladi, `MUSICYUKLA_RUN_KEY`).
 
 ## Ish qoidalari
+- **Ikki agent tartibi (doimiy):** har vazifani avval 1-agent bajaradi (kod + test + commit/push); u tugagach
+  2-agent butun o'zgarishni tekshiradi (xatolar, kamchiliklar, unutilgan bandlar), topganini tuzatadi va testlarni
+  qayta o'tkazadi. Asosiy sessiya faqat ikkalasini boshqaradi va foydalanuvchiga natijani aytadi.
 - Boshlashdan oldin `PROGRESS.md` va `git log --oneline -20`, `git status` ni o'qi; xotiraga tayanma.
 - Band/vazifa: `[ ]` -> `[~]` -> testlar o'tsa `[x]` + 1-3 qator izoh + commit. Testlar o'tmagan kodni commit qilma.
 - Ikki marta tuzalmasa: PROGRESS.md ga "TO'XTADI: sabab" yoz va foydalanuvchiga ayt.
