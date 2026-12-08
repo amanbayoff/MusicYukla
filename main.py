@@ -21,13 +21,17 @@ def _setup_logging():
         try:
             if os.path.isfile(log) and os.path.getsize(log) > 1_000_000:
                 os.remove(log)
+            from app.paths import APP_VERSION
             with open(log, "a", encoding="utf-8") as f:
-                f.write("".join(traceback.format_exception(tp, val, tb)) + "\n")
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + f"[{APP_VERSION}] "
+                        + "".join(traceback.format_exception(tp, val, tb)) + "\n")
         except OSError:
             pass
         sys.__stderr__ and traceback.print_exception(tp, val, tb)
 
     sys.excepthook = hook
+    from app.paths import log_session_start
+    log_session_start()
 
 
 def main() -> int:
@@ -300,6 +304,14 @@ def selftest(ytdlp_source: str) -> int:
         from ui import background, single_instance  # noqa: F401
         # token bo'lmasa ham dastur ishlaydi (xabarlar navbatda turadi) - faqat qayd qilinadi
         lines.append("hisobot tokeni: " + ("bor" if report.token() else "YO'Q (REPORTS_TOKEN secret qo'shilmagan)"))
+        from app import changelog
+        from app.paths import APP_VERSION
+        from ui import about_dialog, sidebar, spinner, whats_new  # noqa: F401
+        for lang in ("uz", "ru"):          # "Nima yangi" oynasi uchun CHANGELOG .exe ichida bo'lishi shart
+            news = changelog.load(lang)
+            has = bool(news) and news[0]["version"] == APP_VERSION
+            lines.append(f"changelog {lang}: " + ("ok" if has else "YO'Q"))
+            ok = ok and has
         ff, deno = find_tool("ffmpeg"), find_tool("deno")
         lines.append(f"ffmpeg: {ff}")
         lines.append(f"deno: {deno}")

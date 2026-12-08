@@ -932,8 +932,15 @@ _eng.ended.emit()
 check(_eng.calls[-1] == "stop" and not _mp._playing, "Mini-pleer: oxirgisi tugasa sahifa bo'shatiladi")
 _mp.toggle()
 check(_eng.calls[-1] == ("load", "aaaaaaaaaa2"), "Mini-pleer: to'xtagandan keyin ▶ qaytadan ochadi")
+_lh = _mp.login_hint
+_mp.login_hint = lambda: False
 _eng.failed.emit("Video unavailable")
 check(_mp.sub.text() == t("player_err", e="Video unavailable") and not _mp._playing, "Mini-pleer: xato tushunarli ko'rsatiladi")
+_mp.login_hint = lambda: True
+_eng.failed.emit("Video unavailable")
+check(_mp.sub.text().endswith(t("player_login_hint")), "Mini-pleer: hisobga kirilmagan bo'lsa kirish maslahati")
+check(not _mp.spin.isVisible(), "Mini-pleer: xatoda aylanuvchi belgi to'xtaydi")
+_mp.login_hint = _lh
 win.open_video(fake_media.media_from_info({"id": "abcdefghij3", "title": "V3", "ie_key": "Youtube",
                                            "url": "https://www.youtube.com/watch?v=abcdefghij3"}))
 check(_eng.calls[-1] != "pause", "Mini-pleer: video ochilishi bilan musiqa darhol to'xtatilmaydi")
@@ -1130,7 +1137,88 @@ dlg2.submit(True)
 wait(lambda: dlg2.result_state, name="report with log")
 check(len(_sent) == 2 and "=== error.log" in _sent[1][1] and "smoke test" in _sent[1][1]
       and dlg2.name.text() == _rep.computer_name(), "Xabar: error.log bilan, ism bo'sh bo'lsa kompyuter nomi")
+# ---------------- 1.6.2: rasm/aloqa, Dastur haqida, Nima yangi, yon panel, YouTube Music
+_rep._last_send = 0.0
+dlg3 = win.open_report()
+pump(100)
+dlg3.text.setPlainText("Rasm bilan")
+check(dlg3.add_image(win.grab().toImage()) and len(dlg3.images) == 1 and dlg3.thumbs.count() == 1,
+      "Xabar: oyna rasmi qo'shildi (kichik rasm ko'rinadi)")
+dlg3.take_screenshot()
+dlg3.take_screenshot()
+check(len(dlg3.images) == 3 and not dlg3.btn_shot.isEnabled() and not dlg3.add_image(win.grab().toImage()),
+      "Xabar: 3 tadan ortiq rasm qo'shilmaydi")
+dlg3.remove_image(0)
+check(len(dlg3.images) == 2 and dlg3.btn_shot.isEnabled(), "Xabar: rasmni olib tashlash")
+dlg3.contact.setText("salom")
+dlg3.submit(False)
+check(dlg3.status.text() == _t0("report_bad_contact") and not dlg3.result_state, "Xabar: noto'g'ri aloqa qabul qilinmaydi")
+dlg3.contact.setText("+998 90 123 45 67")
+dlg3.grab().save(os.path.join(SHOTS, "51_report_images.png"))
+_n_sent = len(_sent)
+dlg3.submit(False)
+wait(lambda: dlg3.result_state, name="report images")
+check(len(_sent) == _n_sent + 3 and _sent[-1][0].endswith(".txt") and "Aloqa: +998 90 123 45 67" in _sent[-1][1]
+      and isinstance(_sent[-2][1], bytes), "Xabar: 2 rasm va aloqa bilan yuborildi")
+check(ctx.settings.get("report_contact") == "+998 90 123 45 67", "Xabar: aloqa eslab qolinadi")
 os.environ.pop("YUKLAPRO_REPORT_TOKEN")
+
+from ui.about_dialog import AUTHOR as _AUTH  # noqa: E402
+from PySide6.QtCore import QPoint  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QLabel, QTextBrowser  # noqa: E402
+from app.paths import APP_VERSION  # noqa: E402
+ab = win.open_about()
+pump(100)
+check(ab.isVisible() and set(ab.links) == {"telegram", "instagram", "tiktok"}
+      and all("amanbayoff" in u for _b, u in ab.links.values()), "Dastur haqida: 3 ta ijtimoiy tarmoq havolasi")
+_abt = " ".join(w.text() for w in ab.findChildren(QLabel))
+check(_AUTH in _abt and APP_VERSION in _abt, "Dastur haqida: muallif va versiya")
+ab.grab().save(os.path.join(SHOTS, "52_about.png"))
+ab.close()
+QTest.mouseClick(win.logo_text, Qt.MouseButton.LeftButton)
+pump(50)
+check(win._about_dlg is not ab and win._about_dlg.isVisible(), "Dastur haqida: logotip bosilsa ochiladi")
+win._about_dlg.close()
+
+ctx.settings.set("last_seen_version", "1.6.0")
+nw = win.open_whats_new()
+pump(100)
+check(nw is not None and APP_VERSION in nw.findChild(QTextBrowser).toPlainText()
+      and "1.6.1" in nw.findChild(QTextBrowser).toPlainText(), "Nima yangi: o'tkazilgan versiyalar ham ko'rsatiladi")
+check(ctx.settings.get("last_seen_version") == APP_VERSION, "Nima yangi: ko'rilgan versiya eslab qolinadi")
+nw.grab().save(os.path.join(SHOTS, "53_whats_new.png"))
+nw.close()
+check(win.open_whats_new() is None, "Nima yangi: ikkinchi marta o'zi chiqmaydi")
+nw2 = win.open_whats_new(force=True)
+check(nw2 is not None, "Nima yangi: Sozlamalardagi tugma bilan ochiladi")
+nw2.close()
+
+win.show_page(HOME)
+pump(50)
+check(win.side.isVisible() and win.sidebar.open, "Yon panel: standart ochiq")
+win.btn_menu.click()
+wait(lambda: not win.side.isVisible(), 3, "sidebar close")
+check(not win.side.isVisible() and ctx.settings.get("sidebar_open") is False and win.sidebar.edge.isVisible(),
+      "Yon panel: ☰ bilan yopildi, holat saqlandi")
+win.grab().save(os.path.join(SHOTS, "54_sidebar_closed.png"))
+QTest.mousePress(win.sidebar.edge, Qt.MouseButton.LeftButton, pos=QPoint(4, 200))
+QTest.mouseMove(win.sidebar.edge, QPoint(100, 200))
+QTest.mouseRelease(win.sidebar.edge, Qt.MouseButton.LeftButton, pos=QPoint(100, 200))
+wait(lambda: win.side.width() >= 232, 3, "sidebar open")
+check(win.sidebar.open and win.side.isVisible(), "Yon panel: chap chetdan o'ngga surilsa ochiladi")
+
+from ui.main_window import YTMUSIC  # noqa: E402
+win.ytmusic.home = win.ytmusic._pending = _web.HOME_URL     # internetsiz
+win.show_page(YTMUSIC)
+pump(100)
+check(win.stack.currentWidget() is win.ytmusic and win.ytmusic.music
+      and win.search.placeholderText() == _t0("ytm_search_ph"), "YouTube Music: bo'lim va qidiruv matni")
+win.search.setText("Bojalar")
+win._do_search()
+check(win.ytmusic.url().startswith("https://music.youtube.com/search?q=Bojalar"),
+      "YouTube Music: yuqoridagi qidiruv YouTube Music'da qidiradi: " + win.ytmusic.url())
+win.show_page(HOME)
 
 # ---------------- Fonda ishlash (1.6.0)
 check("run_in_background" in win.settings_page.cbs and win.settings_page.cbs["run_in_background"].isChecked(),

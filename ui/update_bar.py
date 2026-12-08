@@ -69,8 +69,8 @@ class UpdateBar(QFrame):
     def show_app(self, au):
         """Dastur yangilanishi (ui.app_update.AppUpdate). Holat o'zgarganda qayta ko'rinadi (✕ dan keyin ham),
         yt-dlp taklifi ochiq bo'lsa uni yopmaydi."""
-        from .app_update import AVAILABLE, DOWNLOADING, ERROR, READY
-        if au.state not in (AVAILABLE, DOWNLOADING, READY, ERROR):
+        from .app_update import APPLY_FAILED, AVAILABLE, DOWNLOADING, ERROR, READY
+        if au.state not in (AVAILABLE, DOWNLOADING, READY, ERROR, APPLY_FAILED):
             if self.mode == "app":
                 self.hide()
             return
@@ -85,7 +85,8 @@ class UpdateBar(QFrame):
         self.text.setText(au.text())
         self.btn_update.setVisible(au.state == AVAILABLE)
         self.btn_update.setEnabled(True)
-        self.btn_restart.setVisible(au.state == READY)
+        self.btn_restart.setText(t("app_retry_btn") if au.state == APPLY_FAILED else t("restart_btn"))
+        self.btn_restart.setVisible(au.state in (READY, APPLY_FAILED))
         if changed:
             self.show()
 

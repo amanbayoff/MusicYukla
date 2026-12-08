@@ -25,6 +25,7 @@ datas += collect_data_files("ytmusicapi")      # tarjima (locales) fayllari
 datas += collect_data_files("yt_dlp_ejs")      # YouTube JS yechuvchi skriptlar
 datas += collect_data_files("certifi")
 datas += [("assets/icon.png", "assets"), ("assets/icon_small.png", "assets")]
+datas += [("CHANGELOG.md", "."), ("CHANGELOG.ru.md", ".")]   # "Nima yangi" oynasi (app/changelog.py)
 datas += tool_datas
 
 hiddenimports = []

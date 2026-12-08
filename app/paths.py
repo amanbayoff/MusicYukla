@@ -7,7 +7,7 @@ import sys
 
 APP_NAME = "YuklaPro"
 LEGACY_NAME = "MusicYukla"  # 1.3.x gacha: sozlamalar shu papkalarda edi (migrate_legacy ko'chiradi)
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 
 
 def is_frozen() -> bool:
@@ -49,9 +49,19 @@ def append_log(text: str) -> None:
         if os.path.isfile(log) and os.path.getsize(log) > 1_000_000:
             os.remove(log)
         with open(log, "a", encoding="utf-8") as f:
-            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text.rstrip() + "\n")
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + f"[{APP_VERSION}] " + text.rstrip() + "\n")
     except OSError:
         pass
+
+
+def log_session_start() -> None:
+    """error.log ga ajratuvchi qator: hisobotda qaysi xato qaysi versiyada chiqqani ko'rinsin."""
+    import platform
+    try:
+        system = f"{platform.system()} {platform.release()}".strip()
+    except Exception:  # noqa: BLE001
+        system = ""
+    append_log(f"===== YuklaPro {APP_VERSION} ishga tushdi ({system}) =====")
 
 
 def web_dir() -> str:

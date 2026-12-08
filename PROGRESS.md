@@ -296,3 +296,20 @@ pytest 162/6 skip, smoke 203/203.
 ### 29 [x]
 1.6.1: REPORTS_TOKEN secret qo'shildi -> token relizga kiradi (selftest "hisobot tokeni: bor"). 1.6.0 dagi
 navbatdagi xabarlar `flush_outbox` bilan yuboriladi. Hisobotlar: hozircha yo'q.
+
+## Hisobotlar
+- [x] `2026-12-08_09-46-08_…_bb9d01.txt` (1.6.1, sinov xabari): pleerda "Something went wrong" takrorlanadi ->
+      1.6.2 da manba darhol almashtiriladi, 3/8/15 s, oxirgisi adblock'siz, hisobsiz bo'lsa kirish maslahati;
+      yangilanish WinError 32 (base_library.zip band) -> boshqa jarayonlarni 60 s kutish, xatoda "Qayta urinish".
+      1.4.x dagi eski xatolar - e'tiborsiz (allaqachon tuzatilgan versiyalar).
+
+### 30 [x]
+1.6.2: error.log qatorlarida `[versiya]` va ochilishda ajratuvchi; selfupdate `update_failed.txt` belgisi ->
+AppUpdate APPLY_FAILED + "Qayta urinish"; "Dastur haqida" (`ui\about_dialog.py`), "Nima yangi" (`ui\whats_new.py`,
+`app\changelog.py`, CHANGELOG.ru.md, .spec datas, selftest tekshiradi); hisobotga rasm (3 ta, JPEG <=1 MB) va aloqa;
+YouTube Music bo'limi (BrowserPage music=True); butun ekranda brauzer paneli yashirinadi (`_fs_mouse`); `ui\spinner.py`
+(brauzer, bo'limlar, pleer); `ui\sidebar.py` (☰, chap chetdan surish, touchpad gorizontal surish - faqat root'gacha
+yetib kelgan hodisalar: ilova darajasidagi eventFilter WebEngine bilan segfault berdi).
+Vidjet testlari alohida jarayonda (`tests\widgets_162.py`): boshqa test fayllari QCoreApplication yaratadi.
+pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.com, touchpad surish yo'nalishi
+(Windows'da), haqiqiy WinError 32 holati.

@@ -64,6 +64,9 @@ class MiniPlayer(QFrame):
         self._preloaded = ""
 
         self.cover = Cover()
+        from .spinner import Spinner
+        self.spin = Spinner(30, 3, self.cover)     # qo'shiq ochilayotganda / qayta ulanayotganda muqova ustida
+        self.spin.move(9, 9)
         self.title = label(t("player_idle"), "H3")
         self.sub = label("", "Muted")
         self.btn_prev = button("", "Icon", "prev")
@@ -122,6 +125,8 @@ class MiniPlayer(QFrame):
         self.vol.valueChanged.connect(self._on_vol)
         self._update_buttons()
 
+    login_hint = None   # MainWindow: YouTube hisobiga kirilmaganmi (xatoda maslahat ko'rsatiladi)
+
     def _engine(self):
         if self.engine is None:
             if self.engine_factory is not None:
@@ -150,6 +155,7 @@ class MiniPlayer(QFrame):
         self._preloaded = ""
         self.title.setText(tr.title)
         self.sub.setText(t("player_loading"))
+        self.spin.start()
         self.cover.set_url(tr.thumb)
         self.pos.setRange(0, 0)
         self.time.setText("0:00 / 0:00")
@@ -159,6 +165,7 @@ class MiniPlayer(QFrame):
             eng.load(tr.video_id, start=start) if start else eng.load(tr.video_id)
         except Exception as e:  # WebEngine yo'q/ishga tushmadi
             self._playing = False
+            self.spin.stop()
             self.sub.setText(t("player_err", e=friendly(e)))
         self._update_buttons()
         self.save_state()
@@ -191,6 +198,7 @@ class MiniPlayer(QFrame):
         """Pauza (tugma yoki tashqaridan: YouTube bo'limida video ovoz bilan o'ynasa)."""
         if self.engine is not None and self._playing:
             self.engine.pause()
+            self.spin.stop()
             self._playing = False
             self._update_buttons()
 
@@ -221,6 +229,7 @@ class MiniPlayer(QFrame):
     def stop(self):
         if self.engine is not None:
             self.engine.stop()
+        self.spin.stop()
         self._playing = False
         self._update_buttons()
 
@@ -278,7 +287,11 @@ class MiniPlayer(QFrame):
             return
         if st.get("net") or st.get("retry"):
             self.sub.setText(t("player_net") if st.get("net") else t("player_retry"))
+            self.spin.start()
             return
+        if st.get("ad") or (float(st.get("t") or 0) > 0 and not st.get("paused", True)) or not getattr(
+                self.engine, "want", True):
+            self.spin.stop()
         # dvigatel "o'ynashi kerak" desa (qayta yuklayapti, bufer) - tugma pauza ko'rinishida qoladi
         want = getattr(self.engine, "want", None)
         playing = bool(want) if want is not None else not st.get("paused", True)
@@ -315,7 +328,12 @@ class MiniPlayer(QFrame):
     def _on_failed(self, why: str):
         append_log(f"music player failed: {why} | {self.current.video_id if self.current else ''}")
         self._playing = False
-        self.sub.setText(t("player_err", e=why))
+        self.spin.stop()
+        msg = t("player_err", e=why)
+        if self.login_hint is not None and self.login_hint():
+            msg += " " + t("player_login_hint")     # hisobsiz YouTube "bot" deb gumon qilishi mumkin
+        self.sub.setText(msg)
+        self.sub.setToolTip(msg)
         self._update_buttons()
         # tuzalmadi - navbatda keyingisi bo'lsa, unga o'tiladi
         if self._neighbour(1) is not None:

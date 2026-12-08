@@ -4,6 +4,35 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.6.2 — 2026-12-08
+
+### Yangi
+- **"Nima yangi" oynasi.** Dastur yangilangandan keyin birinchi ochilishda shu versiyada nima o'zgargani
+  ko'rsatiladi (bir necha versiya o'tkazib yuborilgan bo'lsa - hammasi). Keyin ham Sozlamalar → "Nima yangi"
+  orqali ochish mumkin. Rus tilida ham bor.
+- **"Dastur haqida" oynasi**: versiya, muallif va Telegram, Instagram, TikTok sahifalari. Chap yuqoridagi
+  YuklaPro belgisini yoki Sozlamalardagi tugmani bosing.
+- **YouTube Music bo'limi**: music.youtube.com dastur ichida. Qo'shiq ochilgan bo'lsa "Yuklab olish" tugmasi
+  o'sha qo'shiqni yuklaydi. Yuqoridagi qidiruv shu bo'limda YouTube Music'da qidiradi.
+- **Yon panelni yashirish**: yuqori chapdagi ☰ tugmasi bilan. Ochish uchun oynaning chap chetidan o'ngga
+  suring, yopish uchun panelni chapga suring (sichqoncha, sensorli ekran yoki touchpad). Holat eslab qolinadi.
+- **Yuklanish belgisi**: ichki brauzerda sahifa ochilayotganda foiz bilan aylanuvchi belgi va ingichka chiziq,
+  bo'limlarda "Yuklanmoqda…" yonida va pleerda muqova ustida.
+- **Butun ekranda video** paytida brauzerning manzil va "Yuklab olish" paneli yashirinadi. Sichqonchani ekran
+  yuqorisiga olib borsangiz chiqadi va ~2 soniyadan keyin yana yashirinadi.
+- **"Muammo haqida xabar"ga rasm** (3 tagacha: fayldan yoki dastur oynasining rasmi) va ixtiyoriy telefon raqami
+  yoki e-pochta qo'shish mumkin - javob kerak bo'lsa bog'lanamiz.
+
+### Tuzatildi
+- **Pleerda "Nimadir xato ketdi"** chiqib qolsa, endi boshqa manbaga darhol o'tiladi, qayta urinishlar oralig'i
+  uzaytirildi, oxirgi urinish reklama bloklovchisiz qilinadi. YouTube hisobiga kirilmagan bo'lsa, xato yonida
+  kirish maslahati ko'rsatiladi.
+- **Yangilanish "fayl band" deb qo'llanmay qolishi** (WinError 32): endi dasturning boshqa jarayonlari yopilishi
+  kutiladi (1 daqiqagacha). Baribir bo'lmasa, yuqorida "Qayta urinish" tugmasi chiqadi - yuklab olingan
+  yangilanish qayta yuklanmaydi.
+- Xatolar jurnalida (error.log) har qatorda dastur versiyasi va har ochilishda ajratuvchi qator - xabar
+  yuborganingizda muammoni tezroq topish uchun.
+
 ## 1.6.1 — 2026-12-07
 
 ### Tuzatildi

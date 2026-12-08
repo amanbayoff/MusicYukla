@@ -195,6 +195,9 @@ QSpinBox::down-arrow {{ image: url({img['down']}); width: 12px; height: 12px; }}
 QFrame#ActionBar {{ background: {c['bg2']}; border-top: 1px solid {c['border']}; }}
 QFrame#Player {{ background: {c['player']}; border-top: 1px solid {c['border']}; }}
 QFrame#Card {{ background: {c['bg2']}; border: 1px solid {c['border']}; border-radius: 12px; }}
+QProgressBar#WebProgress {{ background: transparent; border: none; }}
+QProgressBar#WebProgress::chunk {{ background: {c['accent']}; border-radius: 1px; }}
+QWidget#WebBar[overlay="true"] {{ background: {c['bg']}; }}
 QFrame#Sep {{ background: {c['border']}; max-height: 1px; min-height: 1px; }}
 QScrollArea, QScrollArea > QWidget > QWidget#ScrollBody {{ background: transparent; border: none; }}
 QListView, QTreeWidget {{ background: transparent; border: none; outline: 0; }}

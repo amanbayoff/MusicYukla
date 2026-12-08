@@ -85,10 +85,11 @@ class BackgroundMode(QObject):
         self.active = True
         w = self.win
         w.player.save_state()
-        try:
-            w.youtube.sleep()
-        except Exception:  # noqa: BLE001 - fon rejimi hech qachon dasturni yiqitmasin
-            pass
+        for page in w.web_pages():
+            try:
+                page.sleep()
+            except Exception:  # noqa: BLE001 - fon rejimi hech qachon dasturni yiqitmasin
+                pass
         free_ui_caches()
         set_low_priority(True)
         self._trim()
@@ -102,10 +103,11 @@ class BackgroundMode(QObject):
         self.idle.stop()
         self.trim_timer.stop()
         set_low_priority(False)
-        try:
-            self.win.youtube.wake()
-        except Exception:  # noqa: BLE001
-            pass
+        for page in self.win.web_pages():
+            try:
+                page.wake()
+            except Exception:  # noqa: BLE001
+                pass
         self.player_released = False
 
     def _trim(self):

@@ -15,6 +15,7 @@ from app.media import Media
 
 from . import icons
 from .downloads_page import DownloadsPage
+from .sidebar import Sidebar
 from .links_page import LinksPage
 from .pages import ArtistPage, HomePage, SearchPage
 from .player import MiniPlayer
@@ -25,7 +26,8 @@ from .titlebar import DragArea, ResizeGrips, WindowButtons, frameless_flags, rou
 from .update_bar import UpdateBar
 from .widgets import GradientBackground, Toast, ask, button, label, refresh_icons
 
-HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, LINKS = range(7)
+HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, LINKS, YTMUSIC = range(8)
+WEB_PAGES = (YOUTUBE, YTMUSIC)
 WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC = 0x0218, 0x0007, 0x0012
 
 
@@ -69,13 +71,15 @@ class MainWindow(QMainWindow):
         logo.setDevicePixelRatio(2.0)  # 30x30 logik o'lcham, yuqori DPI ekranda ham tiniq
         self.logo_icon.setPixmap(logo)
         logo_row.addWidget(self.logo_icon)
-        logo_row.addWidget(label("YuklaPro", "Logo"))
+        self.logo_text = label("YuklaPro", "Logo")
+        logo_row.addWidget(self.logo_text)
         logo_row.addStretch(1)
         sl.addWidget(logo_w)
         self.nav = QButtonGroup(self)
         self.nav_btns = {}
         for idx, key, ic in ((HOME, "nav_home", "home"), (SEARCH, "nav_search", "search"),
-                             (YOUTUBE, "nav_youtube", "youtube"), (LINKS, "nav_links", "link"),
+                             (YOUTUBE, "nav_youtube", "youtube"), (YTMUSIC, "nav_ytmusic", "music"),
+                             (LINKS, "nav_links", "link"),
                              (DOWNLOADS, "nav_downloads", "download"), (SETTINGS, "nav_settings", "settings")):
             b = button("  " + t(key), "Nav", ic)
             b.setIconSize(QSize(22, 22))
@@ -91,7 +95,7 @@ class MainWindow(QMainWindow):
         top = DragArea()
         top.setObjectName("TopBar")
         tl = QHBoxLayout(top)
-        tl.setContentsMargins(36, 14, 8, 6)
+        tl.setContentsMargins(20, 14, 8, 6)
         self.search = QLineEdit()
         self.search.setObjectName("Search")
         self.search.setPlaceholderText(t("search_ph"))
@@ -106,6 +110,10 @@ class MainWindow(QMainWindow):
         self.btn_quit = button("", "Icon", "power", t("quit_app_tip"))
         self.btn_quit.setAccessibleName(t("quit_app"))
         self.btn_quit.setIconSize(QSize(20, 20))
+        self.btn_menu = button("", "Icon", "menu", t("sidebar_toggle"))
+        self.btn_menu.setIconSize(QSize(22, 22))
+        tl.addWidget(self.btn_menu)
+        tl.addSpacing(6)
         tl.addWidget(self.search, 1)
         tl.addStretch(1)
         tl.addWidget(self.btn_report)
@@ -132,8 +140,10 @@ class MainWindow(QMainWindow):
         self.settings_page = SettingsPage(self)
         self.youtube = BrowserPage(self)     # ichki brauzer (youtube.com)
         self.links = LinksPage(self)
+        from .web import MUSIC_HOME_URL
+        self.ytmusic = BrowserPage(self, home=MUSIC_HOME_URL, music=True)   # YouTube Music (music.youtube.com)
         for w in (self.home, self.search_page, self.artist, self.downloads, self.settings_page,
-                  self.youtube, self.links):
+                  self.youtube, self.links, self.ytmusic):
             self.stack.addWidget(w)
         self.panels = [self.home.panel, self.search_page.panel, self.artist.panel, self.links.panel]
 
@@ -161,6 +171,8 @@ class MainWindow(QMainWindow):
         rl.setSpacing(0)
         rl.addLayout(mid, 1)
         rl.addWidget(self.player)
+        self.sidebar = Sidebar(side, root, self.settings, 232, self)
+        self.btn_menu.clicked.connect(self.sidebar.toggle)
         self.toast_w = Toast(root)
         self.grips = ResizeGrips(self)
         self._sync_frame()
@@ -176,8 +188,9 @@ class MainWindow(QMainWindow):
         self.player.playing_changed.connect(self._playing_changed)
         # YouTube bo'limida video ovoz bilan o'ynasa - musiqa pauza; video to'xtasa/yopilsa - musiqa davom etadi
         self._music_held = False
-        self.youtube.video_playing.connect(self._video_playing)
-        self.youtube.login_requested.connect(self._web_login)
+        for web_page in (self.youtube, self.ytmusic):
+            web_page.video_playing.connect(self._video_playing)
+            web_page.login_requested.connect(self._web_login)
         self.player.user_play.connect(self._music_user_play)
         self.player.state_changed.connect(self._update_tray)
         self.mediakeys = None
@@ -188,6 +201,7 @@ class MainWindow(QMainWindow):
             yt_login.changed.connect(self._sync_web_login)
         self._sync_web_login()
         self.player.restore_state()
+        self.player.login_hint = lambda: yt_login is not None and yt_login.info() is None
         self.manager.item_changed.connect(self._item_changed)
         self.manager.batch_changed.connect(self._update_dl_badge)
         self.manager.batch_finished.connect(self._batch_finished)
@@ -211,6 +225,16 @@ class MainWindow(QMainWindow):
 
         from .background import BackgroundMode
         self.bg = BackgroundMode(self)
+        # birinchi o'rnatish: "Nima yangi" ko'rsatilmaydi (1.6.2 dan eski versiyadan yangilanganda - ko'rsatiladi)
+        if not self.settings.get("last_seen_version") and not self.settings.get("first_run_done"):
+            from app.paths import APP_VERSION
+            self.settings.set("last_seen_version", APP_VERSION)
+        self._news_checked = False
+        # yon paneldagi logotip bosilsa - "Dastur haqida"
+        for w in (self.logo_icon, self.logo_text):
+            w.setCursor(Qt.CursorShape.PointingHandCursor)
+            w.setToolTip(t("about_title"))
+            w.installEventFilter(self)
 
         self._theme_changed()
         self.show_page(HOME)
@@ -224,6 +248,13 @@ class MainWindow(QMainWindow):
         if isinstance(tr, Media):
             return self.history.has_base(tr.base)
         return self.history.is_downloaded(tr)
+
+    def web_pages(self):
+        return (self.youtube, self.ytmusic)
+
+    def pause_web(self):
+        for w in self.web_pages():
+            w.pause()
 
     def watching_id(self):
         from .web import video_id
@@ -249,7 +280,9 @@ class MainWindow(QMainWindow):
             self._imm_vis = [w.isVisible() for w in ws]
             for w in ws:
                 w.hide()
+            self.sidebar.suspend(True)
         else:
+            self.sidebar.suspend(False)
             for w, vis in zip(ws, getattr(self, "_imm_vis", [True] * len(ws))):
                 w.setVisible(vis)
 
@@ -266,7 +299,7 @@ class MainWindow(QMainWindow):
             self.open_video(tr, queue)
             return
         self._music_held = False
-        self.youtube.pause()
+        self.pause_web()
         self.player.play_track(tr, queue)
 
     # ------------------------------------------------------------ musiqa <-> YouTube bo'limi
@@ -282,8 +315,9 @@ class MainWindow(QMainWindow):
     def _music_user_play(self):
         """Foydalanuvchi musiqani o'zi yoqdi: YouTube'dagi video to'xtatiladi."""
         self._music_held = False
-        if self.youtube.playing:
-            self.youtube.pause()
+        for w in self.web_pages():
+            if w.playing:
+                w.pause()
 
     def apply_web_settings(self):
         from . import web
@@ -297,7 +331,8 @@ class MainWindow(QMainWindow):
         yt = getattr(self.app_ctx, "yt_login", None)
         path = cookies_path() if (yt is not None and yt.info() is not None) else ""
         if web.set_login_file(path):
-            self.youtube.reload()
+            for w in self.web_pages():
+                w.reload()
 
     def _web_login(self):
         """Ichki brauzerda "Kirish" bosildi: Google u yerda kirishga ruxsat bermaydi - o'z brauzer orqali."""
@@ -395,6 +430,7 @@ class MainWindow(QMainWindow):
         prev = self.stack.currentIndex()
         if prev == YOUTUBE and idx != YOUTUBE:
             self.youtube.pause()   # boshqa bo'limga o'tilsa video fonda o'ynab qolmasin
+        # YouTube Music'dan chiqilsa qo'shiq o'ynayveradi (musiqa fonda tinglanadi)
         self.stack.setCurrentIndex(idx)
         if idx == ARTIST:
             nav_idx = self._back[-1][0] if self._back else SEARCH
@@ -403,10 +439,12 @@ class MainWindow(QMainWindow):
         b = self.nav_btns.get(nav_idx)
         if b:
             b.setChecked(True)
-        yt = idx == YOUTUBE
-        self.search.setPlaceholderText(t("yt_search_ph") if yt else t("search_ph"))
+        ph = {YOUTUBE: "yt_search_ph", YTMUSIC: "ytm_search_ph"}.get(idx, "search_ph")
+        self.search.setPlaceholderText(t(ph))
         if idx == YOUTUBE:
             self.youtube.ensure_loaded()
+        elif idx == YTMUSIC:
+            self.ytmusic.ensure_loaded()
 
     def _do_search(self):
         q = self.search.text().strip()
@@ -415,6 +453,9 @@ class MainWindow(QMainWindow):
         cur = self.stack.currentIndex()
         if cur == YOUTUBE:      # YouTube bo'limida: qidiruv/havola ichki brauzerda ochiladi
             self.youtube.search(q)
+            return
+        if cur == YTMUSIC:
+            self.ytmusic.search(q)
             return
         if media.find_urls(q):  # havola qo'yildi -> havoladan yuklash
             self.links.input.setPlainText(q)
@@ -438,7 +479,7 @@ class MainWindow(QMainWindow):
     def _playing_changed(self, vid):
         self._playing = vid
         if vid:
-            self.youtube.pause()
+            self.pause_web()
         for p in self.panels:
             p.view.viewport().update()
 
@@ -594,12 +635,22 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_rounded", False):
             self._rounded = True
             round_corners(self)
+        if not getattr(self, "_news_checked", True):
+            self._news_checked = True
+            QTimer.singleShot(700, self._maybe_whats_new)
         if self.mediakeys is None:
             from .mediakeys import MediaKeys
             self.mediakeys = MediaKeys(self)
             self.mediakeys.pressed.connect(self._media_key)
 
     # ------------------------------------------------------------ uyqu rejimi
+    def eventFilter(self, obj, e):
+        if obj in (getattr(self, "logo_icon", None), getattr(self, "logo_text", None)) \
+                and e.type() == QEvent.Type.MouseButtonPress and e.button() == Qt.MouseButton.LeftButton:
+            self.open_about()      # bosilganda oyna sudralmaydi - "Dastur haqida"
+            return True
+        return super().eventFilter(obj, e)
+
     def nativeEvent(self, event_type, message):
         """Windows: kompyuter uyqudan uyg'onganda "Internet kutilmoqda" elementlari darhol tekshiriladi."""
         if os.name == "nt" and event_type in (b"windows_generic_MSG", "windows_generic_MSG"):
@@ -689,6 +740,36 @@ class MainWindow(QMainWindow):
         from PySide6.QtWidgets import QApplication
         QApplication.quit()
 
+    def open_about(self):
+        from .about_dialog import AboutDialog
+        if self.bg.active or not self.isVisible():
+            self.bring_to_front()
+        dlg = AboutDialog(self)
+        dlg.open()
+        self._about_dlg = dlg
+        return dlg
+
+    def open_whats_new(self, force: bool = False):
+        """Yangilanishdan keyingi birinchi ochilishda (force - Sozlamalardagi "Nima yangi" tugmasi)."""
+        from app.paths import APP_VERSION
+        from app.changelog import ver_tuple
+        from .whats_new import WhatsNewDialog, entries_to_show
+        last = self.settings.get("last_seen_version") or ""
+        if not force and last and ver_tuple(last) >= ver_tuple(APP_VERSION):
+            return None
+        entries = entries_to_show("" if force else last)
+        self.settings.set("last_seen_version", APP_VERSION)
+        if not entries and not force:
+            return None
+        dlg = WhatsNewDialog(entries, self)
+        dlg.open()
+        self._news_dlg = dlg
+        return dlg
+
+    def _maybe_whats_new(self):
+        if self.isVisible() and not self.bg.active and not getattr(self, "_closing", False):
+            self.open_whats_new()
+
     def open_report(self):
         from .report_dialog import ReportDialog
         if self.bg.active or not self.isVisible():
@@ -711,7 +792,8 @@ class MainWindow(QMainWindow):
         self._closing = True
         self.player.save_state()
         self.player.stop()
-        self.youtube.shutdown()
+        for w in self.web_pages():
+            w.shutdown()
         if self.mediakeys is not None:
             self.mediakeys.unregister()
         self.bg.leave()

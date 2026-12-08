@@ -5,7 +5,7 @@ Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. "YouTube" bo'limi va musiqa
 pleeri - ichki brauzer (Qt WebEngine, `ui\web.py`). yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.6.1).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.6.2).
 
 ## AVVAL: foydalanuvchi hisobotlari (har sessiya boshida)
 Dasturdagi "Muammo haqida xabar" tugmasi xabarlarni private repo **`amanbayoff/YuklaPro-reports`** ga yozadi:
@@ -39,7 +39,11 @@ Dasturdagi "Muammo haqida xabar" tugmasi xabarlarni private repo **`amanbayoff/Y
 - `app\errors.py` — xato tasnifi: `is_network`, `is_throttle`, `is_outdated`, `friendly`.
 - `app\power.py` — hammasi yuklangach uxlatish/o'chirish.
 - `app\report.py` — "Muammo haqida xabar": sanitizatsiya, GitHub contents API, oflayn navbat (`reports_outbox`);
-  `ui\report_dialog.py` oynasi.
+  `ui\report_dialog.py` oynasi (ixtiyoriy rasmlar `<nom>_1.jpg`.. va aloqa - telefon/e-pochta; ular faqat
+  reports repoda qoladi, asosiy repoga, commit va CHANGELOG'ga ko'chirilmaydi).
+- `app\changelog.py` + `ui\whats_new.py` — "Nima yangi" oynasi (CHANGELOG.md / CHANGELOG.ru.md; relizda ruschasi ham
+  yoziladi, selftest ikkalasida joriy versiya borligini tekshiradi); `ui\about_dialog.py` — "Dastur haqida".
+- `ui\sidebar.py` — yon panel (☰, surish); `ui\spinner.py` — yuklanish belgisi.
 - `ui\background.py` — fonda ishlash (oyna yopilsa tray; YouTube sahifasi Discarded, kesh/working set qisqartiriladi,
   uzoq pauzada pleer sahifasi bo'shatiladi); `ui\single_instance.py` — bitta nusxa (QLocalServer).
 - `app\selfupdate.py` — dastur ichidagi delta yangilanish (manifest.json, patch, fayllarni almashtirish);
@@ -79,7 +83,7 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Interfeys matnlari faqat o'zbek va rus tilida, faqat `app\i18n.py` orqali. Dizayn: mavjud uslub, qorong'i/yorug' mavzu.
 - Har yangi funksiyaga test.
 - Har commitdan keyin `git push` (repo: github.com/amanbayoff/YuklaPro, private).
-- Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) va `CHANGELOG.md` ga foydalanuvchi tilida bo'lim yoz
+- Reliz: versiyani oshir (`app\paths.py`, `installer.iss`) va `CHANGELOG.md` + `CHANGELOG.ru.md` ga foydalanuvchi tilida bo'lim yoz
   (reliz tavsifi shundan olinadi; testda tekshiriladi) -> commit + `main` ga push. GitHub Actions "Release" o'zi
   ishga tushadi (APP_VERSION o'zgarsa), Windows serverda yig'adi, selftest qiladi va GitHub Release chiqaradi.
   Qo'lda: Actions -> Release -> Run workflow. Foydalanuvchi `main` ga to'g'ridan-to'g'ri push qilishga ruxsat bergan.

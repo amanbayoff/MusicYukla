@@ -59,6 +59,9 @@ DEFAULTS = {
     "adblock": True,              # ichki brauzer: reklama bloklash
     "sponsorblock": True,         # ichki brauzer va pleer: SponsorBlock qismlarini o'tkazib yuborish
     "sb_categories": ["sponsor", "selfpromo", "interaction", "music_offtopic"],
+    "last_seen_version": "",      # "Nima yangi" oynasi shu versiyagacha ko'rsatilgan ("" - 1.6.2 dan oldin)
+    "sidebar_open": True,         # yon panel ochiq/yopiq (☰, surish)
+    "report_contact": "",         # "Muammo haqida xabar": telefon yoki e-pochta (ixtiyoriy)
     "report_name": "",            # "Muammo haqida xabar": oxirgi yozilgan ism
     "run_in_background": True,    # oyna yopilganda dastur trayda ishlashda davom etadi (musiqa, yuklashlar)
     "bg_hint_shown": False,       # "Dastur fonda ishlayapti" bildirishnomasi bir marta

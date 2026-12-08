@@ -221,9 +221,9 @@ class LinksPage(ScrollPage):
                 msg = t("links_found", n=len(items)) + "\n" + msg
             self.show_error(msg)
         elif items:
-            self.show_loading(t("links_found", n=len(items)))
+            self.show_loading(t("links_found", n=len(items)), busy=False)
         else:
-            self.show_loading(t("nothing_found"))
+            self.show_loading(t("nothing_found"), busy=False)
 
     def _download(self, items, zip_, num, force):
         opts = self.actions.picker.options()

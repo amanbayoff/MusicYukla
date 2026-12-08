@@ -399,7 +399,38 @@ def helper_moves(sdir: str, data: dict, exe: str) -> tuple[list[tuple[str, str]]
     return moves, removes
 
 
-def helper_script(pid: int, moves, removes, sdir: str, exe: str, relaunch_args, log: str) -> str:
+FAILED_MARKER = "update_failed.txt"   # data_dir ichida: 1-qator staged papka, 2-qator xato (keyingi ochilishda xabar)
+WAIT_OTHERS_S = 60
+
+
+def failed_marker_path() -> str:
+    appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
+    return os.path.join(appdata, APP_NAME, FAILED_MARKER)
+
+
+def read_failed() -> tuple[str, str] | None:
+    """Oldingi yangilanish qo'llanmagan bo'lsa: (staged papka, xato). Papka yo'qolgan bo'lsa None."""
+    try:
+        with open(failed_marker_path(), encoding="utf-8-sig") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    sdir = lines[0].strip() if lines else ""
+    if not sdir or not os.path.isdir(sdir):
+        clear_failed()
+        return None
+    return sdir, (lines[1].strip() if len(lines) > 1 else "")
+
+
+def clear_failed() -> None:
+    try:
+        os.remove(failed_marker_path())
+    except OSError:
+        pass
+
+
+def helper_script(pid: int, moves, removes, sdir: str, exe: str, relaunch_args, log: str,
+                  fail_marker: str = "", wait_others: int = WAIT_OTHERS_S) -> str:
     """Dastur (pid) yopilishini kutadi -> eski fayllar .old-update ga, yangilari o'rniga (band bo'lsa ~20 s qayta
     urinadi) -> xatoda hammasi orqaga -> natija jurnalga -> dastur qayta ochiladi."""
     mv = ",\n".join(f"  @({_ps(a)}, {_ps(b)})" for a, b in moves)
@@ -427,6 +458,16 @@ function Retry([scriptblock]$Do) {{
   }}
 }}
 try {{ Wait-Process -Id {int(pid)} -Timeout 60 -ErrorAction Stop }} catch {{ }}
+# shu papkadagi boshqa YuklaPro jarayonlari (ikkinchi nusxa, brauzer jarayonlari) ham yopilishini kutamiz
+$root = {_ps(os.path.dirname(exe) or ".")}
+$deadline = (Get-Date).AddSeconds({int(wait_others)})
+while ((Get-Date) -lt $deadline) {{
+  $others = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {{
+    $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase) }})
+  if ($others.Count -eq 0) {{ break }}
+  Start-Sleep -Milliseconds 500
+}}
+$fail = {_ps(fail_marker)}
 Start-Sleep -Milliseconds 300
 $moves = @(
 {mv}
@@ -461,6 +502,7 @@ try {{
 }} catch {{
   $ok = $false
   Write-Log ("Yangilanish qo'llanmadi: " + $_.Exception.Message)
+  if ($fail) {{ try {{ Set-Content -LiteralPath $fail -Value @({_ps(sdir)}, $_.Exception.Message) -Encoding UTF8 }} catch {{ }} }}
   for ($i = $placed.Count - 1; $i -ge 0; $i--) {{
     try {{ Remove-Item -LiteralPath $placed[$i] -Force }} catch {{ }}
   }}
@@ -470,6 +512,7 @@ try {{
 }}
 if ($ok) {{
   try {{ Remove-Item -LiteralPath {_ps(sdir)} -Recurse -Force }} catch {{ }}
+  if ($fail) {{ try {{ Remove-Item -LiteralPath $fail -Force }} catch {{ }} }}
 }}
 {start}
 """
@@ -483,7 +526,8 @@ def spawn_helper(sdir: str, exe: str, relaunch_args, pid: int | None = None, pop
     appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
     log = os.path.join(appdata, APP_NAME, "error.log")
     script = os.path.join(os.path.dirname(sdir), HELPER)
-    text = helper_script(os.getpid() if pid is None else pid, moves, removes, sdir, exe, relaunch_args, log)
+    text = helper_script(os.getpid() if pid is None else pid, moves, removes, sdir, exe, relaunch_args, log,
+                         fail_marker=failed_marker_path())
     with open(script, "w", encoding="utf-8-sig", newline="\r\n") as f:  # BOM: PowerShell 5.1 kirill/yo'llar uchun
         f.write(text)
     windir = os.environ.get("SystemRoot") or r"C:\Windows"

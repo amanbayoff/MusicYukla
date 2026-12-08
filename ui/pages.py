@@ -52,30 +52,38 @@ class ScrollPage(QWidget):
 
     def status_row(self):
         """Yuklanish/xato holati uchun qator: matn + 'qayta urinish'."""
+        from .spinner import Spinner
         self.status = label("", "Muted", wrap=True)
+        self.spinner = Spinner(18)
         self.btn_retry = button(t("retry"))
         self.btn_retry.hide()
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        row.addWidget(self.spinner)
         row.addWidget(self.status, 1)
         row.addWidget(self.btn_retry)
         return row
 
-    def show_loading(self, text: str | None = None):
+    def show_loading(self, text: str | None = None, busy: bool = True):
+        """busy=False - yakuniy xabar ("topilmadi"): aylanuvchi belgi chiqmaydi."""
         self.status.setObjectName("Muted")
         self.status.setStyleSheet("")
         self.status.setText(text or t("loading"))
         self.status.show()
+        self.spinner.start() if busy else self.spinner.stop()
         self.btn_retry.hide()
 
     def show_error(self, msg: str):
         self.status.setText("⚠ " + msg)
         self.status.setStyleSheet("color: #ff5c5c;")
         self.status.show()
+        self.spinner.stop()
         self.btn_retry.show()
 
     def hide_status(self):
         self.status.hide()
+        self.spinner.stop()
         self.btn_retry.hide()
 
 
@@ -233,7 +241,7 @@ class SearchPage(ScrollPage):
             return
         arts, tracks = res["artists"], res["tracks"]
         if not arts and not tracks:
-            self.show_loading(t("nothing_found"))
+            self.show_loading(t("nothing_found"), busy=False)
         else:
             self.hide_status()
         self.artists.set_items(arts)

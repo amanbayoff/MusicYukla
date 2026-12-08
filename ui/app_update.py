@@ -14,8 +14,8 @@ from app.paths import APP_VERSION
 
 from .async_util import run_async
 
-IDLE, CHECKING, LATEST, AVAILABLE, DOWNLOADING, READY, ERROR = (
-    "idle", "checking", "latest", "available", "downloading", "ready", "error")
+IDLE, CHECKING, LATEST, AVAILABLE, DOWNLOADING, READY, ERROR, APPLY_FAILED = (
+    "idle", "checking", "latest", "available", "downloading", "ready", "error", "apply_failed")
 
 
 class AppUpdate(QObject):
@@ -35,10 +35,15 @@ class AppUpdate(QObject):
         self.progress = 0
         self.error = ""
         self.silent = False
+        # oldingi yangilanish qo'llanmagan (fayl band edi): tayyor fayllar turibdi - "Qayta urinish"
+        failed = selfupdate.read_failed() if self.supported else None
+        if failed:
+            self.staged, self.error = failed
+            self.state = APPLY_FAILED
 
     # ------------------------------------------------------------ amallar
     def check(self, silent: bool = False):
-        if not self.supported or self.state in (CHECKING, DOWNLOADING, READY):
+        if not self.supported or self.state in (CHECKING, DOWNLOADING, READY, APPLY_FAILED):
             return
         self.silent = silent
         self._set(CHECKING)
@@ -107,4 +112,6 @@ class AppUpdate(QObject):
             return t("app_ready", v=self.plan.version)
         if self.state == ERROR:
             return t("app_fail", e=self.error)
+        if self.state == APPLY_FAILED:
+            return t("app_apply_fail")
         return ""

@@ -18,8 +18,10 @@ import re
 import time
 from urllib.parse import quote_plus, urlparse
 
-from PySide6.QtCore import QObject, QTimer, QUrl, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QMenu, QStackedLayout, QVBoxLayout, QWidget
+from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QCursor
+from PySide6.QtWidgets import (QHBoxLayout, QLineEdit, QMenu, QProgressBar, QStackedLayout, QVBoxLayout,
+                               QWidget)
 
 from app import media
 from app.errors import friendly
@@ -31,6 +33,7 @@ from .format_picker import preset_menu
 from .widgets import button, label
 
 HOME_URL = "https://www.youtube.com/"
+MUSIC_HOME_URL = "https://music.youtube.com/"
 WATCH_URL = "https://www.youtube.com/watch?v={id}"
 MUSIC_URL = "https://music.youtube.com/watch?v={id}"
 CACHE_MB = 300
@@ -359,6 +362,13 @@ if(location.protocol!=='file:'&&!/^\/(watch|shorts\/|live\/|embed\/)/.test(p)) r
 var vs=document.querySelectorAll('video');
 for(var i=0;i<vs.length;i++){var v=vs[i]; if(!v.paused&&!v.ended&&!v.muted&&v.volume>0) return '1'}
 return '0'})()"""
+# YouTube Music: qo'shiq istalgan sahifada (pastki pleer) o'ynaydi - yo'l tekshirilmaydi; qaysi qo'shiq - id
+_MUSIC_JS = r"""(function(){
+var on='0', id='';
+var vs=document.querySelectorAll('video');
+for(var i=0;i<vs.length;i++){var v=vs[i]; if(!v.paused&&!v.ended&&!v.muted&&v.volume>0) on='1'}
+try{var p=document.getElementById('movie_player'); var d=p&&p.getVideoData&&p.getVideoData(); if(d&&d.video_id) id=d.video_id}catch(e){}
+return on+'|'+id})()"""
 
 
 class BrowserPage(QWidget):
@@ -367,12 +377,18 @@ class BrowserPage(QWidget):
     login_requested = Signal()      # Google kirish sahifasi ochilmoqchi bo'ldi
 
     POLL_MS = 1000
+    REVEAL_PX = 6        # butun ekranda: sichqoncha yuqori chetga shuncha yaqin kelsa panel chiqadi
+    HIDE_MS = 2000       # sichqoncha paneldan ketgach shuncha vaqtdan keyin yashirinadi
 
-    def __init__(self, ctx, parent=None):
+    def __init__(self, ctx, parent=None, home: str | None = None, music: bool = False):
         super().__init__(parent)
         self.ctx = ctx
+        self.home = home or HOME_URL
+        self.music = music          # YouTube Music bo'limi (music.youtube.com)
+        self.music_vid = ""         # YouTube Music'da hozir o'ynayotgan qo'shiq (sahifa boshqa bo'lsa ham)
         self.view = None
-        self._pending = HOME_URL
+        self._pending = self.home
+        self._big = True            # o'rtadagi katta aylanuvchi belgi (ochilish/manzil kiritilganda)
         self._fs = False
         self._playing = False
         self._off = 0               # ketma-ket "o'ynamayapti" javoblari (bufer/reklama almashinuvida sakramasin)
@@ -400,15 +416,32 @@ class BrowserPage(QWidget):
         self.body = QWidget()
         self.stack = QStackedLayout(self.body)
         self.stack.addWidget(self.msg)
-        lay = QVBoxLayout(self)
+        # panel alohida vidjetda: butun ekranda yashiriladi va sichqoncha tepaga borganda ustidan chiqadi
+        self.bar_w = QWidget()
+        self.bar_w.setObjectName("WebBar")
+        self.bar_w.setLayout(bar)
+        self.progress = QProgressBar()
+        self.progress.setObjectName("WebProgress")
+        self.progress.setTextVisible(False)
+        self.progress.setFixedHeight(3)
+        self.progress.setRange(0, 100)
+        self.progress.hide()
+        from .spinner import Spinner
+        self.big_spin = Spinner(64, 4, self.body)
+        self.lay = lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 10, 16, 10)
         lay.setSpacing(8)
-        lay.addLayout(bar)
+        lay.addWidget(self.bar_w)
+        lay.addWidget(self.progress)
         lay.addWidget(self.body, 1)
         self.btn_back.clicked.connect(lambda: self.view and self.view.back())
         self.btn_fwd.clicked.connect(lambda: self.view and self.view.forward())
-        self.btn_reload.clicked.connect(lambda: self.view and self.view.reload())
-        self.btn_home.clicked.connect(lambda: self.open(HOME_URL))
+        self.btn_reload.clicked.connect(self.reload)
+        self.btn_home.clicked.connect(lambda: self.open(self.home))
+        self.fs_timer = QTimer(self)          # faqat butun ekranda: sichqoncha holatini kuzatish
+        self.fs_timer.setInterval(150)
+        self.fs_timer.timeout.connect(self._fs_mouse)
+        self._fs_away = 0.0
         self.address.returnPressed.connect(lambda: self.open(to_url(self.address.text())))
         self.timer = QTimer(self)
         self.timer.setInterval(self.POLL_MS)
@@ -437,6 +470,8 @@ class BrowserPage(QWidget):
         page.fullScreenRequested.connect(self._fullscreen)
         page.login_requested.connect(self.login_requested.emit)
         self.view.urlChanged.connect(self._url_changed)
+        self.view.loadStarted.connect(self._load_started)
+        self.view.loadProgress.connect(self._load_progress)
         self.view.loadFinished.connect(self._load_finished)
         self.stack.addWidget(self.view)
         self.stack.setCurrentWidget(self.view)
@@ -446,22 +481,55 @@ class BrowserPage(QWidget):
 
     def open(self, url: str):
         self._pending = url          # sahifa hali ochilmagan bo'lsa ham "Yuklab olish" shu manzil bilan ishlaydi
+        self._big = True
         if self.ensure_loaded():
             self.view.setUrl(QUrl(url))
         self.address.setText(url)
         self._nav_state()
 
     def search(self, q: str):
-        self.open(to_url(q) if not media.find_urls(q) else media.find_urls(q)[0])
+        if media.find_urls(q):
+            self.open(media.find_urls(q)[0])
+        elif self.music:
+            self.open("https://music.youtube.com/search?q=" + quote_plus(q))
+        else:
+            self.open(to_url(q))
 
     def url(self) -> str:
         if self.view is None or self._pending:
             return self._pending
-        return self.view.url().toString()
+        u = self.view.url().toString()
+        # YouTube Music: sahifa (bosh sahifa, albom) boshqa bo'lsa ham - hozir o'ynayotgan qo'shiq yuklanadi
+        if self.music and self.music_vid and not video_id(u) and "list=" not in u:
+            return MUSIC_URL.format(id=self.music_vid)
+        return u
 
     def reload(self):
         if self.view is not None:
+            self._big = True
             self.view.reload()
+
+    # ------------------------------------------------------------------ yuklanish ko'rsatkichi
+    def _load_started(self):
+        self.progress.setValue(0)
+        self.progress.setVisible(not self._fs)
+        if self._big:
+            self._place_spin()
+            self.big_spin.start(0)
+
+    def _load_progress(self, p: int):
+        self.progress.setValue(p)
+        self.big_spin.set_percent(p)
+
+    def _place_spin(self):
+        s = self.big_spin
+        s.move((self.body.width() - s.width()) // 2, (self.body.height() - s.height()) // 2)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._place_spin()
+        if self._fs and self.bar_w.parent() is self and not self.bar_w.isHidden():
+            self.bar_w.setGeometry(0, 0, self.width(), self.bar_w.sizeHint().height() + 12)
 
     @property
     def playing(self) -> bool:
@@ -512,9 +580,16 @@ class BrowserPage(QWidget):
     # ------------------------------------------------------------------ ichki
     def _poll(self):
         if self.view is not None and not self.asleep():
-            self.view.page().runJavaScript(_VIDEO_JS, 0, self._got_playing)
+            self.view.page().runJavaScript(_MUSIC_JS if self.music else _VIDEO_JS, 0, self._got_playing)
 
     def _got_playing(self, raw):
+        raw = raw if isinstance(raw, str) else ""
+        if self.music:
+            on_s, _, vid = raw.partition("|")
+            if vid and vid != self.music_vid:
+                self.music_vid = vid
+                self._nav_state()
+            raw = on_s
         on = raw == "1"
         if on:
             self._off = 0
@@ -537,6 +612,9 @@ class BrowserPage(QWidget):
             apply_segments(self.view.page(), video_id(u))
 
     def _load_finished(self, _ok):
+        self.progress.hide()
+        self.big_spin.stop()
+        self._big = False
         self._nav_state()
         if self.view is not None and video_id(self.view.url().toString()):
             apply_segments(self.view.page())
@@ -555,11 +633,67 @@ class BrowserPage(QWidget):
             self._fs_max = win.isMaximized()
             self._fs = True
             self.ctx.set_immersive(True)
+            self.set_bar_overlay(True)
             win.showFullScreen()
         else:
             self._fs = False
+            self.set_bar_overlay(False)
             self.ctx.set_immersive(False)
             win.showMaximized() if getattr(self, "_fs_max", False) else win.showNormal()
+
+    # ------------------------------------------------------------------ butun ekran: panel yashirinadi
+    def set_bar_overlay(self, on: bool):
+        """Butun ekranda panel joy egallamaydi: yashirin, sichqoncha yuqori chetga borsa video ustida chiqadi."""
+        if on:
+            self.lay.setContentsMargins(0, 0, 0, 0)
+            self.lay.removeWidget(self.bar_w)
+            self.progress.hide()
+            self.bar_w.setParent(self)
+            self.bar_w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            self._set_overlay_prop(True)
+            self.bar_w.hide()
+            self._fs_away = 0.0
+            self.fs_timer.start()
+        else:
+            self.fs_timer.stop()
+            self._set_overlay_prop(False)
+            self.lay.setContentsMargins(16, 10, 16, 10)
+            self.lay.insertWidget(0, self.bar_w)
+            self.bar_w.show()
+
+    def _set_overlay_prop(self, on: bool):
+        self.bar_w.setProperty("overlay", on)
+        self.bar_w.style().unpolish(self.bar_w)
+        self.bar_w.style().polish(self.bar_w)
+
+    def reveal_bar(self, on: bool):
+        if on:
+            self.bar_w.setGeometry(0, 0, self.width(), self.bar_w.sizeHint().height() + 12)
+            self.bar_w.show()
+            self.bar_w.raise_()
+        else:
+            self.bar_w.hide()
+
+    @property
+    def bar_overlay(self) -> bool:
+        return self._fs and self.bar_w.parent() is self and self.lay.indexOf(self.bar_w) < 0
+
+    def _fs_mouse(self, pos: QPoint | None = None, now: float | None = None):
+        if not self._fs:
+            return
+        pos = self.mapFromGlobal(QCursor.pos()) if pos is None else pos
+        now = time.monotonic() if now is None else now
+        if pos.y() <= self.REVEAL_PX:
+            self._fs_away = 0.0
+            if self.bar_w.isHidden():
+                self.reveal_bar(True)
+        elif not self.bar_w.isHidden():
+            if pos.y() <= self.bar_w.height():   # panel ustida - turadi
+                self._fs_away = 0.0
+            elif not self._fs_away:
+                self._fs_away = now
+            elif (now - self._fs_away) * 1000 >= self.HIDE_MS:
+                self.reveal_bar(False)
 
     def _download(self, opts: dict):
         url = self.url()
