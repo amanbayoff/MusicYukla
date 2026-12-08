@@ -4,6 +4,39 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.8.0 — 2026-12-08
+
+### Yangi
+- **"Brauzer" bo'limi.** Dastur ichida oddiy brauzer: istalgan saytni oching yoki yuqoridagi satrdan qidiring.
+  Kirishlar YouTube bo'limi bilan umumiy. Saytdan yuklangan oddiy fayllar (pdf, zip, rasm...) yuklash papkasiga
+  tushadi va "Yuklashlar" bo'limida ko'rinadi. Reklama bloklash bu yerda ham ishlaydi.
+- **Yorliqlar.** "+" tugmasi bilan yangi yorliq ochiladi (20 tagacha), yangi oynada ochiladigan havolalar ham
+  yangi yorliqda. Uzoq vaqt ochilmagan yorliqlar xotirani tejash uchun uxlatiladi va tanlanganda uyg'onadi.
+- **Xatcho'plar.** ☆ tugmasi sahifani xatcho'plarga qo'shadi. Yangi yorliqda xatcho'plar plitka ko'rinishida
+  chiqadi: bosing - ochiladi, plitkalarni surish va o'chirish mumkin.
+- **Kichik oynada video (PiP).** YouTube videosi o'ynayotganda manzil satri yonidagi tugma videoni kichik, doim
+  boshqa oynalar ustida turadigan oynaga chiqaradi. "Sahifaga qaytish" bosilsa, video sahifada o'sha joydan davom etadi.
+- **Sozlamalar → Brauzer**: brauzer bosh sahifasi, qidiruv tizimi (Google, Yandex, DuckDuckGo), kukilar, kesh va
+  tarixni tozalash.
+
+### Yaxshilandi
+- **"Yuklab olish" tugmasi** faqat yuklab olsa bo'ladigan video bor sahifada faol bo'ladi.
+- **Tezlik chegarasi** o'zgartirilsa, ishlayotgan yuklashlarga ham darhol qo'llanadi.
+- **Sarlavha tugmalari**: YouTube va Brauzer bo'limlarida faqat "Yig'ish", boshqa bo'limlarda (pleerda qo'shiq
+  bo'lsa) uning o'rnida "Mini-pleer" tugmasi.
+- **Mini-pleer kamroq resurs oladi**: u ochilganda brauzer sahifalari uxlatiladi, musiqa esa o'ynayveradi.
+- **Internet uzilsa** sahifa o'rnida tushunarli xabar va "Qayta urinish" tugmasi chiqadi; internet qaytishi bilan
+  sahifa o'zi qayta ochiladi. Sahifa ishdan chiqsa ham shunday xabar ko'rsatiladi.
+
+### Tuzatildi
+- **Musiqa pleeri YouTube xatosida cheksiz qayta yuklanardi.** Endi bitta qo'shiqqa 3 marta urinadi, bo'lmasa
+  keyingi qo'shiqqa o'tadi.
+- Kamdan-kam chiqadigan "object already deleted" xatosi (error.log'da) tuzatildi.
+- **YouTube bo'limi internet uzilib qaytgandan keyin qotib qolardi.** Endi o'zi tiklanadi.
+
+### O'zgardi
+- **"YouTube Music" bo'limi olib tashlandi.** Bosh sahifadagi trenddagi qo'shiqlar va pleer avvalgidek ishlaydi.
+
 ## 1.7.0 — 2026-12-08
 
 ### Yangi

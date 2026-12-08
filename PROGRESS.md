@@ -393,3 +393,7 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       Test: test_180 (tirik opts, xatoda ro'yxatdan chiqadi, yt-dlp HttpFD o'sha lug'atni o'qiydi).
 - [x] 12. PiP (`ui\pip.py`): YouTube videosi kichik doim ustida oynada (embed, ruxsat bo'lmasa video sahifasi).
       Smoke: ochish, 16:9, "Qaytish", Alt+F4, yorliq yopilsa PiP ham yopiladi. Haqiqiy YouTube embed - faqat Windows'da qo'lda.
+- [x] Reliz 1.8.0 (3-agent): foydalanuvchi kabi sinov (haqiqiy main.py offscreen: barcha bo'limlar, Brauzer,
+      yorliqlar, xatcho'plar, fayl yuklash, oflayn/yiqilish xabari va tiklanish, PiP, mini-pleer, mavzu, uz/ru),
+      rt_kill/rt_net/rt_pause/rt_restart Linux'da OK (rt_youtube - bulutda YouTube yopiq), selftest OK,
+      pytest 195/6 skip, smoke 309/309. APP_VERSION/installer.iss 1.8.0, CHANGELOG.md + CHANGELOG.ru.md.
