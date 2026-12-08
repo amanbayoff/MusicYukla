@@ -111,3 +111,12 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - Kukilar: Brave/Chrome/Edge/Opera kukilarini yt-dlp Windows'da o'qiy olmaydi (App-Bound Encryption, "Failed to decrypt
   with DPAPI"). Ishonchli yo'l - `app\cookies.py`: cookies.txt fayli (yoki Firefox). Sozlamalarda "Tekshirish" bor.
 - Offscreen skrinshotlarda shrift yo'q (kvadratlar) — bu normal.
+
+@AGENTS.md
+
+## Qoidalar
+- Faqat men so'raganni qil, ortiqcha funksiya qo'shma.
+- Javobni qisqa ber, butun faylni emas, o'zgargan joyni ko'rsat.
+- Keraksiz fayllarni o'qima.
+- Muhim ma'lumot yetishmasa, bitta qisqa savol ber.
+- Bir narsa ikki marta ishlamasa, to'xtab menga ayt.
