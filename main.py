@@ -307,6 +307,8 @@ def selftest(ytdlp_source: str) -> int:
         from app import changelog
         from app.paths import APP_VERSION
         from ui import about_dialog, sidebar, spinner, whats_new  # noqa: F401
+        from app import bookmarks  # noqa: F401
+        from ui import browser, pip, start_page  # noqa: F401  (1.8.0: "Brauzer" bo'limi, PiP)
         for lang in ("uz", "ru"):          # "Nima yangi" oynasi uchun CHANGELOG .exe ichida bo'lishi shart
             news = changelog.load(lang)
             has = bool(news) and news[0]["version"] == APP_VERSION

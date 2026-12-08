@@ -1269,89 +1269,314 @@ pump(50)
 check(all(b.text().strip() for b in _navs) and win.logo_text.isVisible(), "Yon panel: ochilganda nomlar qaytdi")
 check(win.sidebar.open and win.side.isVisible(), "Yon panel: tor ustundan o'ngga surilsa ochiladi")
 
-from ui.main_window import YTMUSIC  # noqa: E402
-win.ytmusic.home = win.ytmusic._pending = _web.HOME_URL     # internetsiz
-win.show_page(YTMUSIC)
-pump(100)
-check(win.stack.currentWidget() is win.ytmusic and win.ytmusic.music
-      and win.search.placeholderText() == _t0("ytm_search_ph"), "YouTube Music: bo'lim va qidiruv matni")
-win.search.setText("Bojalar")
-win._do_search()
-check(win.ytmusic.url().startswith("https://music.youtube.com/search?q=Bojalar"),
-      "YouTube Music: yuqoridagi qidiruv YouTube Music'da qidiradi: " + win.ytmusic.url())
-win.show_page(HOME)
+# ---------------- 1.8.0: YouTube Music yo'q; "Brauzer" bo'limi (yorliqlar, xatcho'plar, internet uzilishi,
+# fayl yuklash, qidiruv tizimi), PiP, sarlavha tugmalari, Sozlamalar -> Brauzer
+import http.server as _hs  # noqa: E402
+import socket as _sock  # noqa: E402
+import threading as _thr  # noqa: E402
+import ui.browser as _brm  # noqa: E402
+import ui.main_window as _mw18  # noqa: E402
+from app import bookmarks as _bmk  # noqa: E402
+from app.i18n import STRINGS as _STR  # noqa: E402
+from ui.main_window import BROWSER  # noqa: E402
 
-# ---------------- YouTube Music pastki pleerdan boshqariladi + bitta ovoz manbai (UI-2)
-_ym, _pl = win.ytmusic, win.player
-_pl.play_track(_Track(video_id="own1", title="O'z qo'shig'im", artists=["Bojalar"]), [])
-_pl.engine.state.emit({"t": 3, "d": 200, "paused": False})
-check(_pl.is_playing and _pl.remote is None, "YT Music: avval dasturning o'z pleeri o'ynayapti")
-_ym.open(QUrl.fromLocalFile(fake_media.MUSIC_FILE).toString())
-win.show_page(YTMUSIC)
-wait(lambda: _ym.view.url().toString().endswith("ytm.html") and not _ym._big, 20, "ytm page")
-_pl.engine.calls.clear()
-_ym.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
-wait(lambda: _pl.remote is _ym and _pl.title.text() == "Qo'shiq A", 15, "ytm remote")
-check(_pl.remote is _ym and "pause" in _pl.engine.calls and not _pl._playing,
-      "Bitta ovoz manbai: YouTube Music boshlansa o'z pleerimiz pauza")
-check(_pl.title.text() == "Qo'shiq A" and _pl.sub.text() == "Ijrochi A" and _pl.cover.url.endswith("ytm0=w544-h544"),
-      "YT Music: pastki pleerda nom, ijrochi, muqova")
-wait(lambda: _pl.pos.maximum() > 0 and _pl.is_playing, 10, "ytm time")
-check(_pl.pos.maximum() >= 29 and _pl.is_playing and _pl.time.text().endswith("/ 0:30"),
-      f"YT Music: vaqt va davomiylik ({_pl.time.text()})")
-_pl.next()
-wait(lambda: _pl.title.text() == "Qo'shiq B", 10, "ytm next")
-check(_pl.title.text() == "Qo'shiq B", "YT Music: ⏭ pastki pleerdan")
-_pl.prev()
-wait(lambda: _pl.title.text() == "Qo'shiq A", 10, "ytm prev")
-check(_pl.title.text() == "Qo'shiq A", "YT Music: ⏮ pastki pleerdan")
-_pl.pos.setValue(20)
-_pl._seek()
-wait(lambda: _pl.pos.value() >= 19, 10, "ytm seek")
-check(_pl.pos.value() >= 19, "YT Music: siljitish pastki pleerdan")
-_pl.vol.setValue(37 if _pl.vol.value() != 37 else 38)
-_want = _pl.vol.value() / 100
-_vv = []
-wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').volume", 0, _vv.append), _vv and abs(_vv[-1] - _want) < 0.02)[1], 10, "ytm vol")
-check(_vv and abs(_vv[-1] - _want) < 0.02, f"YT Music: ovoz balandligi pastki pleerdan ({_vv[-1:]})")
-_pl.vol.setValue(100)
-_pl.toggle()
-wait(lambda: _ym.playing is False or not _pl.is_playing, 10, "ytm pause")
-_vp2 = []
-wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append), _vp2 and _vp2[-1] is True)[1], 10, "ytm paused")
-check(_vp2 and _vp2[-1] is True and not _pl.is_playing, "YT Music: ⏸ pastki pleerdan")
-pump(2500)
-_vp2.clear()
-_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append)
-wait(lambda: _vp2, 5, "ytm still paused")
-check(_vp2 and _vp2[-1] is True, "Bitta ovoz manbai: pauza qilingan YouTube Music o'zi davom etmaydi")
-_pl.toggle()
-wait(lambda: _pl.is_playing, 10, "ytm play")
-check(_pl.is_playing and _pl.remote is _ym, "YT Music: ▶ pastki pleerdan")
-check(win._tray_menu is None or win._tray_title.text().startswith("Qo'shiq A"), "YT Music: tray menyusida ham shu qo'shiq")
-pump(1500)   # ▶ dan keyingi 'play' hodisasi (media_started) yetib kelsin
-# o'z pleerimizda qo'shiq yoqilsa - u boshqaradi, YouTube Music pauza
-_pl.play_track(_Track(video_id="own2", title="Yana o'zimniki", artists=["Bojalar"]), [])
-_vp2.clear()
-wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append), _vp2 and _vp2[-1] is True)[1], 10, "ytm paused by own")
-check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki" and _vp2 and _vp2[-1] is True,
-      f"Bitta ovoz manbai: o'z pleerimiz qaytadan boshqaradi, YouTube Music pauza ({_pl.remote}, {_vp2[-1:]})")
-# YouTube Music sahifasi uxlasa (fon rejimi) yoki unda qo'shiq qolmasa - pastki pleer o'zimizga qaytadi
-_ym.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
-wait(lambda: _pl.remote is _ym, 15, "ytm re-attach")
-_ym.sleep()
+_SITE18 = tempfile.mkdtemp()
+for _n, _title in (("p1", "Sahifa bir"), ("p2", "Sahifa ikki"), ("p3", "Sahifa uch")):
+    with open(os.path.join(_SITE18, _n + ".html"), "w", encoding="utf-8") as _f:
+        _f.write(f'<html><head><title>{_title}</title></head><body><h1>{_title}</h1>'
+                 f'<a id="a" href="/p2.html">keyingi</a></body></html>')
+_DL_DATA = os.urandom(200_000)
+
+
+class _H18(_hs.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=_SITE18, **k)
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path.startswith("/dl"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", 'attachment; filename="hujjat.zip"')
+            self.send_header("Content-Length", str(len(_DL_DATA)))
+            self.end_headers()
+            self.wfile.write(_DL_DATA)
+            return
+        super().do_GET()
+
+
+def _serve(port=0):
+    s = _hs.ThreadingHTTPServer(("127.0.0.1", port), _H18)
+    _thr.Thread(target=s.serve_forever, daemon=True).start()
+    return s
+
+
+_srv18 = _serve()
+_B = f"http://127.0.0.1:{_srv18.server_address[1]}"
+
+check(not hasattr(_mw18, "YTMUSIC") and not hasattr(win, "ytmusic") and "nav_ytmusic" not in _STR
+      and not hasattr(_web, "MUSIC_HOME_URL") and BROWSER in win.nav_btns, "YouTube Music bo'limi olib tashlandi, 'Brauzer' bor")
+win.show_page(BROWSER)
 pump(100)
-check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki" and not _pl.is_playing,
-      "YT Music: sahifa uxlasa pastki pleer ajraladi (eskirgan 'o'ynayapti' holati qolmaydi)")
-_ym.wake()
-_ym.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
-wait(lambda: _pl.remote is _ym, 15, "ytm re-attach 2")
-_ym.view.page().runJavaScript("document.querySelectorAll('video').forEach(function(v){v.pause(); v.remove()});")
-wait(lambda: _pl.remote is None, 15, "ytm gone")
-check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki",
-      "YT Music: sahifada qo'shiq qolmasa (boshqa sahifa) pastki pleer o'zimizga qaytadi")
-_ym.open(QUrl.fromLocalFile(fake_media.MUSIC_FILE).toString())
+_br = win.browser
+_c = _br.current()
+check(win.stack.currentWidget() is _br and _br.tab_count() == 1 and _c is not None and _c._start_on
+      and _c.view is None and win.search.placeholderText() == _t0("browser_search_ph"),
+      "Brauzer: birinchi yorliq - xatcho'plar sahifasi (WebEngine hali ochilmaydi)")
+_sp = _c.start
+check([x.url for x in _sp.tiles] == [b["url"] for b in _bmk.DEFAULTS] and _sp.tiles[0].btn_left.isEnabled() is False
+      and _sp.tiles[-1].btn_right.isEnabled() is False, "Bosh sahifa: standart xatcho'p plitkalari (YouTube, OK, VK...)")
+shot("70_browser_start")
+_sp.tiles[0].btn_right.click()
+pump(50)
+check([x.url for x in _sp.tiles][:2] == ["https://ok.ru/", "https://www.youtube.com/"] and ctx.settings.get("bookmarks_set"),
+      "Bosh sahifa: plitka o'ngga surildi va saqlandi")
+_sp.tiles[-1].btn_del.click()
+pump(50)
+check(len(_sp.tiles) == len(_bmk.DEFAULTS) - 1 and "https://www.tiktok.com/" not in [x.url for x in _sp.tiles],
+      "Bosh sahifa: plitka olib tashlandi")
+_opened = []
+_sp.on_open, _orig_on_open = _opened.append, _sp.on_open
+QTest.mouseClick(_sp.tiles[0], Qt.MouseButton.LeftButton)
+check(_opened == ["https://ok.ru/"], "Bosh sahifa: plitka bosilsa sayt ochiladi")
+_sp.on_open = _orig_on_open
+ctx.settings.set("bookmarks_set", False)
+
+# manzil satri, sarlavha, ☆ xatcho'p
+_c.address.setText(_B + "/p1.html")
+_c._address_entered()
+wait(lambda: _c.view is not None and _c.view.title() == "Sahifa bir" and not _c._big, 20, "browser p1")
+pump(200)
+_ti = _br._index(_c)
+check(_c.view.url().toString() == _B + "/p1.html" and _br.bar.tabText(_ti) == "Sahifa bir"
+      and _c.stack.currentWidget() is _c.view, "Brauzer: manzil satridan sahifa ochildi, yorliq nomi = sahifa sarlavhasi")
+check(_c.btn_star.isEnabled() and _c.btn_star.property("icon_name") == "star", "Brauzer: ☆ (xatcho'pda yo'q)")
+_c.btn_star.click()
+check(_bmk.is_bookmarked(ctx.settings, _B + "/p1.html") and _c.btn_star.property("icon_name") == "star_on"
+      and _c.btn_star.toolTip() == _t0("bm_remove"), "Xatcho'p: ☆ bosilsa qo'shildi (★)")
+check(_bmk.load(ctx.settings)[-1] == {"title": "Sahifa bir", "url": _B + "/p1.html"}, "Xatcho'p: nomi sahifa sarlavhasi")
+_c.btn_star.click()
+check(not _bmk.is_bookmarked(ctx.settings, _B + "/p1.html") and _c.btn_star.property("icon_name") == "star",
+      "Xatcho'p: qayta bosilsa olib tashlandi")
+# "Yuklab olish": oddiy sahifada o'chiq va maslahat (yt-dlp ekstraktori yo'q - fonda tekshiriladi)
+wait(lambda: _web.page_downloadable(_B + "/p1.html") is not None, 60, "extractor check")
+pump(100)
+check(_web.page_downloadable(_B + "/p1.html") is False and not _c.btn_dl.isEnabled()
+      and _c.btn_dl.toolTip() == _t0("web_dl_disabled_tip"), "Yuklab olish: video yo'q sahifada o'chiq + maslahat")
+# qidiruv tizimi (Sozlamalar) - yuqoridagi qidiruv satri
+_old_yx = _web.SEARCH_URLS["yandex"]
+_web.SEARCH_URLS["yandex"] = _B + "/p2.html?q="       # internetsiz: "Yandex" o'rniga lokal sahifa
+ctx.settings.set("search_engine", "yandex")
+win.search.setText("salom dunyo")
+win._do_search()
+wait(lambda: _c.view.title() == "Sahifa ikki", 20, "browser search")
+check(_c.url() == _B + "/p2.html?q=salom+dunyo", "Brauzer: matn tanlangan qidiruv tizimida qidiriladi: " + _c.url())
+_web.SEARCH_URLS["yandex"] = _old_yx
+ctx.settings.set("search_engine", "google")
+check(_web.to_url("salom", "google").startswith("https://www.google.com/search?q=salom"), "Qidiruv tizimi: Google")
+
+# yorliqlar: +, yangi oyna so'rovi - yangi yorliq, ko'pi bilan MAX_TABS, yopish
+_br.btn_new.click()
+pump(100)
+check(_br.tab_count() == 2 and _br.current() is not _c and _br.current()._start_on, "Yorliqlar: + yangi yorliq (xatcho'plar)")
+_br.bar.setCurrentIndex(_br._index(_c))
+pump(50)
+_c.view.page().open_requested.emit(QUrl(_B + "/p3.html"))
+pump(100)
+_c3 = _br.current()
+check(_br.tab_count() == 3 and _c3 is not _c and _c3.url() == _B + "/p3.html",
+      "Yorliqlar: yangi oyna so'rovi (target=_blank) - yangi yorliqda")
+wait(lambda: _c3.view is not None and _c3.view.title() == "Sahifa uch", 20, "tab3")
+_old_max = _brm.MAX_TABS
+_brm.MAX_TABS = 3
+_br.add_tab(_B + "/p1.html")
+pump(100)
+check(_br.tab_count() == 3 and _br.current() is _c3 and _c3.url() == _B + "/p1.html"
+      and win.toast_w.text() == _t0("browser_tabs_limit", n=3), "Yorliqlar: chegaradan oshsa - joriy yorliqda ochiladi")
+_brm.MAX_TABS = _old_max
+# fondagi yorliq uxlaydi (Frozen/Discarded), tanlanganda uyg'onadi
+_old_fr, _old_dc = _brm.FREEZE_S, _brm.DISCARD_S
+_brm.FREEZE_S, _brm.DISCARD_S = 0, 3600
+_br._sleep_idle()
+_LS18 = type(_c.view.page().lifecycleState())
+check(_c.view.page().lifecycleState() == _LS18.Frozen and _c3.view.page().lifecycleState() == _LS18.Active
+      and not _c.timer.isActive(), "Yorliqlar: fondagisi uxladi (Frozen), joriysi faol")
+_brm.DISCARD_S = 0
+_br._sleep_idle()
+check(_c.view.page().lifecycleState() == _LS18.Discarded, "Yorliqlar: uzoq fonda - Discarded (xotira bo'shaydi)")
+_brm.FREEZE_S, _brm.DISCARD_S = _old_fr, _old_dc
+_br.bar.setCurrentIndex(_br._index(_c))
+pump(100)
+check(_c.view.page().lifecycleState() == _LS18.Active and _c.timer.isActive(), "Yorliqlar: tanlanganda uyg'ondi")
+wait(lambda: _c.view.title() == "Sahifa ikki", 20, "woken tab reload")
+_n18 = _br.tab_count()
+_br.close_tab(_br._index(_c3))
+pump(100)
+check(_br.tab_count() == _n18 - 1 and _c3 not in _br.tabs and _br.bar.count() == _br.stack.count() == _br.tab_count(),
+      "Yorliqlar: × yopildi (yorliq ham, sahifa ham)")
+while _br.tab_count() > 1:
+    _br.close_tab(_br.bar.count() - 1)
+pump(50)
+_last = _br.current()
+_br.close_tab(0)
+pump(50)
+check(_br.tab_count() == 1 and _last._start_on, "Yorliqlar: oxirgisi yopilmaydi - bosh sahifaga qaytadi")
+
+# internet uzilishi: o'z xabarimiz + "Qayta urinish", internet qaytsa o'zi ochiladi; sahifa yiqilishi
+_c = _br.current()
+_s = _sock.socket()
+_s.bind(("127.0.0.1", 0))
+_port = _s.getsockname()[1]
+_s.close()
+_dead = f"http://127.0.0.1:{_port}/p1.html"
+_c.open(_dead)
+wait(lambda: _c._err_kind == "net", 20, "offline overlay")
+check(_c._err_kind == "net" and _c.stack.currentWidget() is _c.err_w and _c.net_timer.isActive()
+      and _c.err_title.text() == _t0("web_err_net_title") and _c.btn_err_retry.isVisible(),
+      "Internet yo'q: sahifa o'rnida o'z xabarimiz va 'Qayta urinish'")
+shot("71_browser_offline")
+_c.btn_err_retry.click()
+wait(lambda: _c._err_kind == "net" and _c.stack.currentWidget() is _c.err_w, 20, "retry fails again")
+check(_c._err_kind == "net", "Qayta urinish: internet hali yo'q - xabar qaytadi")
+_srv_late = _serve(_port)
+_c._net_result(True)                         # fonda tekshiruv: "internet qaytdi"
+wait(lambda: _c.view.title() == "Sahifa bir" and not _c._err_kind, 20, "back online")
+check(not _c._err_kind and _c.stack.currentWidget() is _c.view and not _c.net_timer.isActive(),
+      "Internet qaytdi: sahifa o'zi qayta ochildi")
+from PySide6.QtWebEngineCore import QWebEnginePage as _QWP  # noqa: E402
+_c._render_died(_QWP.RenderProcessTerminationStatus.CrashedTerminationStatus, 11)
+check(_c._err_kind == "crash" and _c.stack.currentWidget() is _c.err_w and not _c.err_state.isVisible(),
+      "Sahifa yiqildi: o'z xabarimiz")
+_c.reload()
+wait(lambda: not _c._err_kind and _c.view.title() == "Sahifa bir", 20, "crash reload")
+check(not _c._err_kind and _c.stack.currentWidget() is _c.view, "Sahifa yiqildi: 'Qayta urinish' bilan qayta ochildi")
+_srv_late.shutdown()
+
+# oddiy fayl yuklash (downloadRequested): "Yuklashlar" sahifasida karta + tarix
+_c.open(_B + "/dl/file")
+_wc = None
+wait(lambda: win.downloads.web_card is not None and win.downloads.web_card.reqs, 20, "web download start")
+_wc = win.downloads.web_card
+from PySide6.QtWebEngineCore import QWebEngineDownloadRequest as _DR  # noqa: E402
+wait(lambda: _wc is not None and _wc.reqs and _wc.reqs[0].state() == _DR.DownloadState.DownloadCompleted, 30, "web dl")
+_dpath = os.path.join(win.manager.out_dir(), "hujjat.zip")
+check(_wc is not None and os.path.isfile(_dpath) and open(_dpath, "rb").read() == _DL_DATA,
+      "Brauzer: fayl yuklash papkasiga yuklandi (hujjat.zip)")
+pump(100)
+_row = _wc.tree.topLevelItem(0) if _wc is not None else None
+check(_row is not None and _row.text(0) == "hujjat.zip" and _row.text(1).startswith(_t0("st_done"))
+      and _wc.btns[id(_wc.reqs[0])].property("icon_name") == "folder", "Yuklashlar: brauzer fayli kartada (Tayyor)")
+check(any(x["path"] == _dpath for x in ctx.history.recent(50)), "Brauzer fayli tarixga yozildi")
+win.show_page(DOWNLOADS)
+pump(150)
+shot("72_downloads_web_files")
+_c.open(_B + "/dl/file")
+wait(lambda: len(_wc.reqs) == 2 and _wc.reqs[0].state() == _DR.DownloadState.DownloadCompleted, 30, "web dl 2")
+check(len(_wc.reqs) == 2 and _wc.reqs[0].downloadFileName() != "hujjat.zip", "Brauzer: bir xil nomli fayl yangi nom bilan")
+_wc.clear_finished()
+check(not _wc.reqs and not _wc.isVisible(), "Yuklashlar: tugagan brauzer fayllari tozalandi")
+
+# PiP (YouTube videosi kichik oynada)
+from ui.pip import PipWindow  # noqa: E402
+_web.EMBED_URL = QUrl.fromLocalFile(fake_media.HOME_FILE).toString() + "?v={id}&t={t}"   # internetsiz
+win.show_page(BROWSER)
+_c.open(QUrl.fromLocalFile(fake_media.HOME_FILE).toString())
+wait(lambda: not _c._big, 20, "pip host page")
+_c.url = lambda: "https://www.youtube.com/watch?v=abcdefghijk"     # PiP faqat YouTube videosi uchun
+_c._playing = True
+_c._sync_pip_btn()
+check(_c.btn_pip.isVisible(), "PiP: tugma YouTube videosi o'ynayotganda ko'rinadi")
+_c.btn_pip.click()
+wait(lambda: _c.pip is not None and _c.pip.isVisible(), 10, "pip open")
+_pip = _c.pip
+check(_pip is not None and _pip.isVisible() and _pip.vid == "abcdefghijk"
+      and bool(_pip.windowFlags() & Qt.WindowType.WindowStaysOnTopHint), "PiP: kichik doim ustida oyna ochildi")
+if _pip is not None:
+    check(abs((_pip.view.height()) * 16 / 9 - _pip.view.width()) < 8, f"PiP: 16:9 ({_pip.view.size().toTuple()})")
+    _pc = []
+    _pip.closed.connect(lambda *a: _pc.append(a))
+    _pip.btn_back.click()
+    pump(100)
+    check(_pc and _pc[0][0] == "abcdefghijk" and _pc[0][2] is True and not _pip.isVisible(),
+          "PiP: 'Sahifaga qaytish' - oyna yopildi, sahifa o'sha joydan davom etadi")
+    _c.btn_pip.click()
+    wait(lambda: _pip.isVisible(), 10, "pip reopen")
+del _c.url
+_c._playing = False
+_ptab = _c
+_br.add_tab(_web.START_URL)
+_br.close_tab(_br._index(_ptab))
+pump(100)
+check(_ptab.pip is None and (_pip is None or not _pip.isVisible()), "PiP: yorliq yopilsa PiP ham yopiladi")
+_p2 = PipWindow()
+_p2.open_video("abcdefghijk", 3, "Sinov")
+pump(100)
+_p2.close()
+check(not _p2.isVisible(), "PiP: Alt+F4 bilan yopiladi")
+_p2.shutdown()
+import shiboken6 as _shb  # noqa: E402
+from PySide6.QtCore import QEvent as _QEv  # noqa: E402
+QCoreApplication.sendPostedEvents(None, _QEv.Type.DeferredDelete)    # exec() yo'q: deleteLater shu yerda
+check(not _shb.isValid(_p2) and (_pip is None or not _shb.isValid(_pip)) and not _shb.isValid(_ptab)
+      and not _shb.isValid(_c3), "Xotira: yopilgan yorliqlar va PiP oynalari o'chirildi (sahifalari bilan)")
+
+# sarlavha tugmalari: YouTube/Brauzer - "Yig'ish"; boshqa bo'limlarda (ijro bo'lsa) - "Mini-pleer"
+_pl = win.player
 _pl.play_track(_Track(video_id="own2", title="Yana o'zimniki", artists=["Bojalar"]), [])
+pump(50)
+_wb = win.win_btns
+_rules = []
+for _idx in (HOME, YOUTUBE, BROWSER, DOWNLOADS, SETTINGS):
+    win.show_page(_idx)
+    pump(30)
+    _rules.append((_idx, _wb.btn_mini.isVisible(), _wb.btn_min.isVisible()))
+check(_rules == [(HOME, True, False), (YOUTUBE, False, True), (BROWSER, False, True), (DOWNLOADS, True, False),
+                 (SETTINGS, True, False)], f"Sarlavha: bo'limga qarab Yig'ish / Mini-pleer {_rules}")
+_cur_tr, _pl.current = _pl.current, None
+win.show_page(HOME)
+pump(30)
+check(not _wb.btn_mini.isVisible() and _wb.btn_min.isVisible(), "Sarlavha: pleerda qo'shiq yo'q - Yig'ish")
+_pl.current = _cur_tr
+win._sync_mini_btn()
+
+# Sozlamalar -> Brauzer: bosh sahifa, qidiruv tizimi, ma'lumotlarni tozalash
+win.show_page(BROWSER)
+_br.current().btn_settings.click()
+pump(100)
+_spg = win.settings_page
+check(win.stack.currentWidget() is _spg and _spg.current_tab() == "web" and _spg.ed_home.isVisible()
+      and [_spg.cmb_engine.itemData(i) for i in range(_spg.cmb_engine.count())] == ["google", "yandex", "duckduckgo"],
+      "Sozlamalar -> Brauzer: ⚙ tugmasi ochadi (bosh sahifa, qidiruv tizimi)")
+shot("73_settings_browser")
+_spg.cmb_engine.setCurrentIndex(2)
+check(ctx.settings.get("search_engine") == "duckduckgo", "Sozlamalar: qidiruv tizimi saqlandi")
+_spg.cmb_engine.setCurrentIndex(0)
+_spg.ed_home.setText("example.com")
+_spg.ed_home.editingFinished.emit()
+check(ctx.settings.get("browser_home") == "https://example.com" and _br.current().home == "https://example.com",
+      "Sozlamalar: brauzer bosh sahifasi")
+_spg.ed_home.setText("")
+_spg.ed_home.editingFinished.emit()
+check(ctx.settings.get("browser_home") == "" and _br.current().home == _web.START_URL, "Sozlamalar: bo'sh - xatcho'plar sahifasi")
+_cc, _asks = [], []
+_orig_cc, _orig_ask18 = _web.clear_cookies, _mw18.ask
+_web.clear_cookies = lambda: _cc.append(1)
+_mw18.ask = lambda *a: (_asks.append(a[2]), False)[1]
+_spg.btn_clear_cookies.click()
+check(_asks == [_t0("browser_clear_cookies_q")] and not _cc, "Kukilarni tozalash: ogohlantirish, 'Yo'q' - tozalanmaydi")
+_mw18.ask = lambda *a: True
+_spg.btn_clear_cookies.click()
+pump(50)
+check(_cc == [1] and win.toast_w.text() == _t0("browser_cleared"), "Kukilarni tozalash: 'Ha' - tozalandi")
+_web.clear_cookies, _mw18.ask = _orig_cc, _orig_ask18
+_spg.btn_clear_cache.click()
+_spg.btn_clear_hist.click()
+pump(50)
+check(win.toast_w.text() == _t0("browser_cleared") and not _br.current().btn_back.isEnabled(),
+      "Kesh va tarixni tozalash")
+win.show_page(HOME)
 pump(100)
 
 # ---------------- Mini-pleer (sarlavhadagi tugma)
@@ -1361,12 +1586,29 @@ _bm = win.win_btns.btn_mini
 check(_bm.isVisible() and _bm.toolTip() == _t("mini_open"), "Mini-pleer: sarlavhada tugma (ijro bor)")
 win.show_page(YOUTUBE)
 pump(50)
-check(not _bm.isVisible(), "Mini-pleer: YouTube bo'limida tugma yashirin")
+check(not _bm.isVisible() and win.win_btns.btn_min.isVisible(), "Mini-pleer: YouTube bo'limida tugma yashirin (Yig'ish bor)")
+_yv18 = win.youtube.view
 win.show_page(HOME)
 pump(50)
+_pl.engine.state.emit({"t": 3, "d": 200, "paused": False})
+_pl.engine.calls.clear()
 _bm.click()
 pump(200)
 _mini = win.mini
+# yengil fon rejimi: sahifalar uxlaydi, musiqa o'ynayveradi, pleer bo'shatilmaydi
+check(win.bg.active and win.bg.light and _pl.is_playing and "stop" not in _pl.engine.calls
+      and not win.youtube.timer.isActive() and all(not p.timer.isActive() for p in win.browser.tabs),
+      "Mini-pleer: yengil fon rejimi (sahifalar uxladi, musiqa o'ynayapti)")
+if _yv18 is not None:
+    check(_yv18.page().lifecycleState() == type(_yv18.page().lifecycleState()).Discarded,
+          "Mini-pleer: YouTube sahifasi Discarded (xotira bo'shadi)")
+_pl.pause()
+pump(50)
+check(not win.bg.idle.isActive(), "Mini-pleer: pauzada ham pleer bo'shatilmaydi (taymer yo'q)")
+win.bg._idle()
+check(not win.bg.player_released and "stop" not in _pl.engine.calls, "Mini-pleer: pleer sahifasi bo'shatilmadi")
+_pl.resume()
+pump(50)
 check(_mini is not None and _mini.isVisible() and not win.isVisible(), "Mini-pleer: asosiy oyna yashirildi, mini oyna ochildi")
 _fl = _mini.windowFlags()
 check(bool(_fl & Qt.WindowType.WindowStaysOnTopHint) and bool(_fl & Qt.WindowType.FramelessWindowHint),
@@ -1399,6 +1641,9 @@ _mini.quit_requested.connect(win.quit_app)
 _mini.btn_restore.click()
 pump(200)
 check(win.isVisible() and not _mini.isVisible(), "Mini-pleer: to'liq oynaga qaytish")
+check(not win.bg.active and not win.bg.light and win.youtube.timer.isActive(), "Mini-pleer: qaytganda fon rejimidan chiqildi")
+if _yv18 is not None:
+    check(_yv18.page().lifecycleState() == type(_yv18.page().lifecycleState()).Active, "Mini-pleer: YouTube sahifasi uyg'ondi")
 _bm.click()
 pump(200)
 _mini.close()                                      # Alt+F4: dastur ko'rinmay qolmasin

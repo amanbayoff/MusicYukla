@@ -394,7 +394,8 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
             else:  # original
                 ydl_o["format"] = "b/bv*+ba"
             src = None
-            with yt_dlp.YoutubeDL(ydl_o) as ydl:
+            from .downloader import rate_tracked
+            with rate_tracked(ydl_o), yt_dlp.YoutubeDL(ydl_o) as ydl:
                 try:
                     ydl.extract_info(m.url, download=True)
                 except Exception as e:

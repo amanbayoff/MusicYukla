@@ -55,7 +55,6 @@ class MiniPlayer(QFrame):
     artist_requested = Signal(str, str)
     user_play = Signal()           # foydalanuvchi musiqani yoqdi (YouTube bo'limidagi video to'xtatiladi)
     state_changed = Signal()       # o'ynash/pauza yoki qo'shiq o'zgardi (tray menyusi, mini-pleer oynasi)
-    remote_changed = Signal(bool)  # pastki pleer YouTube Music bo'limini boshqaryapti (True) / o'z qo'shig'i
     PRELOAD_S = 30                 # qo'shiq tugashiga shuncha qolganda keyingisi tayyorlanadi
 
     def __init__(self, settings, parent=None):
@@ -68,9 +67,6 @@ class MiniPlayer(QFrame):
         self._seeking = False
         self._start = 0            # tiklangan qo'shiq: shu soniyadan boshlanadi
         self._preloaded = ""
-        # YouTube Music bo'limi (BrowserPage music=True) o'ynasa - pastki pleer uni ko'rsatadi va boshqaradi
-        self.remote = None
-        self._rst: dict = {}
 
         self.cover = Cover()
         from .spinner import Spinner
@@ -181,7 +177,6 @@ class MiniPlayer(QFrame):
 
     # ---------------------------------------------------------------- API
     def play_track(self, tr: Track, queue: list[Track] | None = None, start: int = 0):
-        self.detach_remote(pause=True)      # dasturning o'z pleeri qaytadan boshqaradi
         if queue is not None:
             self.queue = list(queue)
         self.current = tr
@@ -209,105 +204,19 @@ class MiniPlayer(QFrame):
 
     @property
     def is_playing(self) -> bool:
-        if self.remote is not None:
-            return bool(self._rst) and not self._rst.get("paused", True)
         return self._playing
-
-    # ---------------------------------------------------------------- YouTube Music bo'limini boshqarish
-    def attach_remote(self, page):
-        """YouTube Music bo'limida qo'shiq boshlandi: o'z qo'shig'imiz pauza, pastki pleer o'sha sahifani
-        ko'rsatadi (nom, ijrochi, muqova, vaqt) va tugmalari uni boshqaradi."""
-        if self.remote is page:
-            return
-        if self.engine is not None and self._playing:
-            self.engine.pause()
-        self._playing = False
-        self.spin.stop()
-        if self.remote is not None:
-            try:
-                self.remote.music_state.disconnect(self._remote_state)
-            except (RuntimeError, TypeError):
-                pass
-        self.remote = page
-        self._rst = {}
-        page.music_state.connect(self._remote_state)
-        self.title.setText(t("player_ytm"))
-        self.sub.setText("")
-        self.pos.setRange(0, 0)
-        self.remote_changed.emit(True)
-        self._update_buttons()
-
-    def detach_remote(self, pause: bool = False):
-        if self.remote is None:
-            return
-        page, self.remote = self.remote, None
-        try:
-            page.music_state.disconnect(self._remote_state)
-        except (RuntimeError, TypeError):
-            pass
-        if pause:
-            page.music_cmd("pause")
-        self._rst = {}
-        if self.current is not None:          # o'z qo'shig'imiz (pauzada) qaytadan ko'rinadi
-            self.title.setText(self.current.title)
-            self.sub.setText(self.current.artist_text)
-            self.cover.set_url(self.current.thumb)
-            self.pos.setRange(0, max(0, self._dur))
-            self.time.setText(f"{_fmt(self.pos.value() * 1000)} / {_fmt(self._dur * 1000)}")
-        else:
-            self.title.setText(t("player_idle"))
-            self.sub.setText("")
-            self.cover.set_url("")
-            self.pos.setRange(0, 0)
-            self.time.setText("0:00 / 0:00")
-        self.remote_changed.emit(False)
-        self._update_buttons()
-
-    def _remote_state(self, st: dict):
-        if self.remote is None:
-            return
-        old = self._rst
-        self._rst = st
-        title, artist = st.get("title") or t("player_ytm"), st.get("artist") or ""
-        if self.title.text() != title:
-            self.title.setText(title)
-        if self.sub.text() != artist:
-            self.sub.setText(artist)
-        if st.get("art") and st.get("art") != self.cover.url:
-            self.cover.set_url(st["art"])
-        d, pos = int(float(st.get("d") or 0)), int(float(st.get("t") or 0))
-        if d > 0 and self.pos.maximum() != d:
-            self.pos.setRange(0, d)
-        if not self._seeking:
-            self.pos.setValue(pos)
-        self.time.setText(f"{_fmt(pos * 1000)} / {_fmt(d * 1000)}")
-        if (old.get("paused"), old.get("title"), old.get("artist")) != (st.get("paused"), st.get("title"),
-                                                                         st.get("artist")):
-            self._update_buttons()
 
     def display(self) -> tuple[str, str]:
         """Hozir ko'rsatilayotgan qo'shiq (nom, ijrochi) - tray va mini-pleer oynasi uchun."""
-        if self.remote is not None:
-            return (self._rst.get("title") or t("player_ytm"), self._rst.get("artist") or "")
         if self.current is not None:
             return self.current.title, self.current.artist_text
         return "", ""
 
     def has_media(self) -> bool:
-        return self.remote is not None or self.current is not None
+        return self.current is not None
 
     def toggle(self):
         """Pleerdagi ▶/⏸ (shuningdek media tugmalar va tray menyusi)."""
-        if self.remote is not None:
-            if self.is_playing:
-                self.remote.music_cmd("pause")
-                self._rst = dict(self._rst, paused=True)
-            else:
-                self.remote.music_cmd("play")
-                self._rst = dict(self._rst, paused=False)
-                self.user_play.emit()
-            self._update_buttons()
-            return
         if not self.current:
             return
         if self._playing:
@@ -317,10 +226,6 @@ class MiniPlayer(QFrame):
             self.user_play.emit()
 
     def resume(self):
-        if self.remote is not None:
-            if not self.is_playing:
-                self.toggle()
-            return
         if not self.current or self._playing:
             return
         if self.engine is None or not self.engine.vid:     # to'xtatilgan yoki tiklangan - qaytadan ochiladi
@@ -332,10 +237,6 @@ class MiniPlayer(QFrame):
 
     def pause(self):
         """Pauza (tugma yoki tashqaridan: YouTube bo'limida video ovoz bilan o'ynasa)."""
-        if self.remote is not None:
-            if self.is_playing:
-                self.toggle()
-            return
         if self.engine is not None and self._playing:
             self.engine.pause()
             self.spin.stop()
@@ -354,17 +255,11 @@ class MiniPlayer(QFrame):
         return self.queue[j] if 0 <= j < len(self.queue) else None
 
     def next(self):
-        if self.remote is not None:
-            self.remote.music_cmd("next")
-            return
         nx = self._neighbour(1)
         if nx:
             self.play_track(nx)
 
     def prev(self):
-        if self.remote is not None:
-            self.remote.music_cmd("prev")
-            return
         if self.engine is not None and self.pos.value() > 4:
             self.engine.seek(0)
             return
@@ -373,11 +268,6 @@ class MiniPlayer(QFrame):
             self.play_track(pv)
 
     def stop(self):
-        if self.remote is not None:
-            self.remote.music_cmd("stop")
-            self._rst = dict(self._rst, paused=True)
-            self._update_buttons()
-            return
         if self.engine is not None:
             self.engine.stop()
         self.spin.stop()
@@ -434,7 +324,7 @@ class MiniPlayer(QFrame):
 
     # ---------------------------------------------------------------- hodisalar
     def _on_state(self, st: dict):
-        if not self.current or self.remote is not None:
+        if not self.current:
             return
         if st.get("net") or st.get("retry"):
             self.sub.setText(t("player_net") if st.get("net") else t("player_retry"))
@@ -483,6 +373,8 @@ class MiniPlayer(QFrame):
         msg = t("player_err", e=why)
         if self.login_hint is not None and self.login_hint():
             msg += " " + t("player_login_hint")     # hisobsiz YouTube "bot" deb gumon qilishi mumkin
+        if self._neighbour(1) is not None:
+            msg += " " + t("player_skip_next")
         self.sub.setText(msg)
         self.sub.setToolTip(msg)
         self._update_buttons()
@@ -493,15 +385,10 @@ class MiniPlayer(QFrame):
 
     def _seek(self):
         self._seeking = False
-        if self.remote is not None:
-            self.remote.music_cmd("seek", self.pos.value())
-            return
         if self.engine is not None:
             self.engine.seek(self.pos.value())
 
     def _on_vol(self, v):
-        if self.remote is not None:
-            self.remote.music_cmd("volume", v / 100)
         if self.engine is not None:
             self.engine.set_volume(v / 100)
         self.settings.set("volume", int(v))
@@ -510,8 +397,8 @@ class MiniPlayer(QFrame):
         playing = self.is_playing
         self.btn_play.setProperty("icon_name", "pause" if playing else "play")
         self.btn_play.setIcon(icons.icon("pause" if playing else "play", C["text"], 26))
-        self.btn_next.setEnabled(self.remote is not None or self._neighbour(1) is not None)
-        self.btn_prev.setEnabled(self.remote is not None or self.current is not None)
+        self.btn_next.setEnabled(self._neighbour(1) is not None)
+        self.btn_prev.setEnabled(self.current is not None)
         self.state_changed.emit()
 
     def refresh_theme(self):

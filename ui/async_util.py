@@ -36,6 +36,38 @@ class _Task(QRunnable):
             self.signals.done.emit(res)
 
 
+def _owner_alive(cb) -> bool:
+    """Qayta chaqiruv o'chirilgan QObject'ning usuli bo'lsa (oyna/vidjet yopilgan) - False."""
+    owner = getattr(cb, "__self__", None)
+    if isinstance(owner, QObject):
+        try:
+            import shiboken6
+            return shiboken6.isValid(owner)
+        except ImportError:  # pragma: no cover
+            return True
+    return True
+
+
+def _safe(cb):
+    """Fon vazifasi tugaguncha vidjet o'chirilgan bo'lishi mumkin: "Internal C++ object (...) already deleted"
+    xatosi yutiladi (jurnalga qisqa yoziladi), boshqa xatolar avvalgidek chiqadi."""
+    def wrapper(arg):
+        if not _owner_alive(cb):
+            return None
+        try:
+            return cb(arg)
+        except RuntimeError as e:
+            if "already deleted" not in str(e):
+                raise
+            try:
+                from app.paths import append_log
+                append_log(f"async: callback skipped (widget deleted): {e}")
+            except Exception:  # noqa: BLE001
+                pass
+            return None
+    return wrapper
+
+
 def run_async(fn, *args, on_done=None, on_error=None, on_progress=None, **kwargs) -> _Task:
     task = _Task(fn, args, kwargs, with_progress=on_progress is not None)
     _active.add(task)
@@ -44,11 +76,11 @@ def run_async(fn, *args, on_done=None, on_error=None, on_progress=None, **kwargs
         _active.discard(task)
 
     if on_done:
-        task.signals.done.connect(on_done)
+        task.signals.done.connect(_safe(on_done))
     if on_error:
-        task.signals.failed.connect(on_error)
+        task.signals.failed.connect(_safe(on_error))
     if on_progress:
-        task.signals.progress.connect(on_progress)
+        task.signals.progress.connect(_safe(on_progress))
     task.signals.done.connect(_finish)
     task.signals.failed.connect(_finish)
     _pool.start(task)

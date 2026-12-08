@@ -1,11 +1,11 @@
 """Mini-pleer: asosiy oyna yashiriladi, ekranning o'ng pastida kichik, doim ustida turadigan oyna qoladi
 (qo'shiq nomi, ijrochi, ⏮ ⏯ ⏭ ⏹, to'liq oynaga qaytish, dasturdan chiqish). Pastki pleer (ui/player.py) orqali
-ishlaydi - o'z qo'shig'imiz ham, YouTube Music ham shu tugmalar bilan boshqariladi."""
+ishlaydi."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout
 
 from app.i18n import t
 

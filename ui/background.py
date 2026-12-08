@@ -6,6 +6,8 @@ Fonga o'tishda:
 - Windows: jarayon ustuvorligi BELOW_NORMAL, ishchi to'plam (working set) qisqartiriladi;
 - pleer IDLE_MS davomida o'ynamasa, uning yashirin sahifasi ham yopiladi (▶ bosilsa o'sha joydan ochiladi).
 Oyna qaytib ochilsa hammasi tiklanadi.
+Yengil rejim (enter(light=True) - mini-pleer ochilganda): xuddi shunday, faqat pleer hech qachon bo'shatilmaydi
+(mini-pleer uni boshqarib turadi).
 """
 from __future__ import annotations
 
@@ -66,6 +68,7 @@ class BackgroundMode(QObject):
         super().__init__(win)
         self.win = win
         self.active = False
+        self.light = False           # mini-pleer rejimi: pleer bo'shatilmaydi
         self.player_released = False
         self.trims = 0
         self.idle = QTimer(self)
@@ -79,10 +82,14 @@ class BackgroundMode(QObject):
         win.player.playing_changed.connect(lambda *_: self._player_changed())
         win.player.state_changed.connect(self._player_changed)
 
-    def enter(self):
+    def enter(self, light: bool = False):
         if self.active:
+            if self.light and not light:       # mini-pleerdan to'liq fon rejimiga (masalan oyna yopildi)
+                self.light = False
+                self._player_changed()
             return
         self.active = True
+        self.light = light
         w = self.win
         w.player.save_state()
         for page in w.web_pages():
@@ -100,6 +107,7 @@ class BackgroundMode(QObject):
         if not self.active:
             return
         self.active = False
+        self.light = False
         self.idle.stop()
         self.trim_timer.stop()
         set_low_priority(False)
@@ -115,7 +123,7 @@ class BackgroundMode(QObject):
         trim_memory()
 
     def _player_changed(self, *_):
-        if not self.active:
+        if not self.active or self.light:
             return
         if self.win.player.is_playing:
             self.idle.stop()
@@ -125,7 +133,7 @@ class BackgroundMode(QObject):
 
     def _idle(self):
         """Fonda musiqa o'ynamayapti: pleer sahifasi yopiladi (▶ - o'sha joydan qayta ochiladi)."""
-        if self.active and not self.win.player.is_playing:
+        if self.active and not self.light and not self.win.player.is_playing:
             self.win.player.release()
             self.player_released = True
             free_ui_caches()

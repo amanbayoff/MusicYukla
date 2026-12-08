@@ -4,6 +4,7 @@ Fon threadlarida ishlaydi, oyna qotmaydi. Bitta xato qolganlarini to'xtatmaydi.
 """
 from __future__ import annotations
 
+import contextlib
 import itertools
 import os
 import shutil
@@ -50,11 +51,37 @@ RATE_LIMIT = 0        # bitta yuklash uchun bayt/s (0 = cheklovsiz); set_rate_li
 ON_EXISTS = "auto"    # fayl allaqachon bor bo'lsa: auto | skip | overwrite | rename
 
 
+_live_opts: list[dict] = []    # hozir yuklayotgan yt-dlp sozlamalari (YoutubeDL.params - o'sha lug'atning o'zi)
+_live_lock = threading.Lock()
+
+
 def set_rate_limit(total_kbs: int, parallel: int) -> None:
-    """Umumiy tezlik chegarasi (KB/s) parallel yuklashlar orasida teng bo'linadi."""
+    """Umumiy tezlik chegarasi (KB/s) parallel yuklashlar orasida teng bo'linadi. Ishlayotgan yuklashlarga ham
+    darhol qo'llanadi: yt-dlp har bo'lakda params["ratelimit"] ni qayta o'qiydi."""
     global RATE_LIMIT
     total = max(0, int(total_kbs or 0)) * 1024
     RATE_LIMIT = total // max(1, int(parallel or 1)) if total else 0
+    with _live_lock:
+        for o in _live_opts:
+            if RATE_LIMIT:
+                o["ratelimit"] = RATE_LIMIT
+            else:
+                o.pop("ratelimit", None)
+
+
+@contextlib.contextmanager
+def rate_tracked(opts: dict):
+    """Yuklash davomida opts "tirik" ro'yxatda: tezlik chegarasi o'zgarsa unga ham yoziladi."""
+    with _live_lock:
+        _live_opts.append(opts)
+    try:
+        yield opts
+    finally:
+        with _live_lock:
+            for i, o in enumerate(_live_opts):
+                if o is opts:
+                    del _live_opts[i]
+                    break
 
 
 def resolve_existing(final: str, force: bool, default: str) -> tuple[str, bool]:
@@ -135,7 +162,7 @@ def fetch_audio(video_id: str, workdir: str, cancel: threading.Event | None = No
         "outtmpl": os.path.join(workdir, "%(id)s.%(ext)s"),
         "progress_hooks": [hook], "overwrites": False, "continuedl": True,
     })
-    with yt_dlp.YoutubeDL(opts) as ydl:
+    with rate_tracked(opts), yt_dlp.YoutubeDL(opts) as ydl:
         try:
             info = ydl.extract_info(watch_url(video_id), download=True)
         except Cancelled:

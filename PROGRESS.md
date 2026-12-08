@@ -362,3 +362,34 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
 - [x] Reliz 1.7.0 (foydalanuvchi tasdiqladi): APP_VERSION/installer.iss 1.7.0, CHANGELOG.md + CHANGELOG.ru.md
       (mini-pleer, YouTube Music pastki pleerda, bitta ovoz, "Ko'proq ko'rsatish", yon panel belgilari,
       moslashuvchan oyna, Sozlamalar yorliqlari; kirishda yiqilish va Kirish/Chiqish tugmalari tuzatildi).
+
+## 1.8.0 (foydalanuvchi tasdiqlagan reja; 1-agent bajardi, 2-agent tekshirdi, testlar va commit)
+- [x] 1. (R1) Musiqa pleeri: YouTube "Something went wrong" da cheksiz qayta yuklash yo'q - bir qo'shiqqa jami 3
+      urinish (qisqa kutish -> boshqa manba -> yangi sahifa + adblock'siz), keyin failed + keyingi qo'shiq; sahifa
+      ochilmasa internet tekshiriladi (yo'q - kutish, oraliq uzayadi; bor - urinish). `ui\web.py` WebAudio.
+      Test: test_web (chegara/manba/yangi sahifa, yaxshi o'ynash hisobni tiklamaydi, eski urinish bekor, oflayn/onlayn).
+- [x] 2. (R2) `run_async`: o'chirilgan vidjetga qayta chaqiruv ("already deleted") yutiladi, o'lik QObject usuli chaqirilmaydi.
+      Test: test_180 (o'chirilgan QObject, faqat "already deleted" yutiladi).
+- [x] 3. "YouTube Music" bo'limi olib tashlandi (YTMUSIC, pastki pleerning remote boshqaruvi, _MUSIC_JS va h.k.).
+      Smoke'dagi YT Music bloki va fake_media'dagi ytm.html o'chirildi; smoke "bo'lim yo'q" ni tekshiradi.
+- [x] 4. Mini-pleer ochilganda yengil fon rejimi (`BackgroundMode.enter(light=True)`): sahifalar uxlaydi, pleer bo'shatilmaydi.
+      Smoke: sahifalar Discarded, musiqa o'ynaydi, pauzada ham pleer bo'shatilmaydi, qaytganda uyg'onadi.
+- [x] 5. Sarlavha: YouTube/Brauzer bo'limida "Yig'ish", boshqalarida (ijro bo'lsa) uning o'rnida "Mini-pleer".
+      Smoke: 5 bo'lim bo'yicha qoida + qo'shiq yo'q holat.
+- [x] 6. Internet uzilsa sahifa o'rnida o'z xabarimiz + "Qayta urinish", internet qaytsa o'zi ochiladi; "qotgan" SPA.
+      2-agent: internet qaytganda to'liq yangilash faqat YouTube sahifalarida (boshqa saytda yozilgan forma o'chmasin).
+      Smoke: yopiq port -> xabar, qayta urinish, internet qaytdi -> ochildi, renderer yiqilishi -> qayta ochish.
+- [x] 7. "Brauzer" bo'limi (`ui\browser.py`): umumiy profil, qidiruv tizimi, "Yuklab olish", oddiy fayllar
+      "Yuklashlar"da, kengroq reklama ro'yxati, Sozlamalar -> Brauzer (kukilar/kesh/tarix, bosh sahifa, qidiruv).
+      2-agent: WebEngine yo'q bo'lsa xabar ko'rinadi; boshqa saytlarda ham video "o'ynayapti" aniqlanadi (bitta ovoz
+      manbai); bosh sahifa maydonidagi ✕ olib tashlandi (layout). Smoke: lokal HTTP serverdan fayl -> karta + tarix.
+- [x] 8. Xatcho'plar (☆, `app\bookmarks.py`, bosh sahifa plitkalari `ui\start_page.py`).
+      2-agent: plitka rangi har ochilishda bir xil (crc32). Test: test_180 + smoke (surish, o'chirish, ☆).
+- [x] 9. Yorliqlar (+, ×, fondagilari Frozen/Discarded, ko'pi bilan 20; yangi oyna - yangi yorliq).
+      Smoke: chegara, uxlash/uyg'onish, yopilgan yorliq va PiP haqiqatan o'chiriladi (shiboken isValid).
+- [x] 10. "Yuklab olish" faqat yuklanadigan sahifada (ma'lum saytlar + yt-dlp ekstraktori), aks holda maslahat.
+      Test: test_180 (naqshlar, ekstraktor, fon tekshiruvi keshi) + smoke (oddiy sahifada o'chiq).
+- [x] 11. Tezlik chegarasi (avvaldan bor edi): endi ishlayotgan yuklashlarga ham darhol qo'llanadi (`rate_tracked`).
+      Test: test_180 (tirik opts, xatoda ro'yxatdan chiqadi, yt-dlp HttpFD o'sha lug'atni o'qiydi).
+- [x] 12. PiP (`ui\pip.py`): YouTube videosi kichik doim ustida oynada (embed, ruxsat bo'lmasa video sahifasi).
+      Smoke: ochish, 16:9, "Qaytish", Alt+F4, yorliq yopilsa PiP ham yopiladi. Haqiqiy YouTube embed - faqat Windows'da qo'lda.

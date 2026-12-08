@@ -125,19 +125,26 @@ def test_fullscreen_bar_reveal_and_hide(qapp):
     p.close()
 
 
-def test_music_page_search_and_url(qapp, monkeypatch):
+def test_general_page_search_home_and_start(qapp, monkeypatch):
+    """1.8.0 "Brauzer" yorlig'i: qidiruv tanlangan tizimda, bosh sahifa sozlamadan, xatcho'plar sahifasi."""
     from ui import web
-    p = web.BrowserPage(_Ctx(), home=web.MUSIC_HOME_URL, music=True)
-    monkeypatch.setattr(p, "ensure_loaded", lambda: False)
-    assert p.home == web.MUSIC_HOME_URL and p.url() == web.MUSIC_HOME_URL
+    ctx = _Ctx()
+    ctx.settings = _S(search_engine="duckduckgo", browser_home="")
+    p = web.BrowserPage(ctx, general=True)
+    monkeypatch.setattr(p, "_create_view", lambda: False)
+    assert p.home == web.START_URL and p.btn_star.isVisibleTo(p) and p.btn_settings.isVisibleTo(p)
+    assert p.ensure_loaded() and p._start_on and p.url() == "" and p.title() == web.t("browser_new_tab")
     p.search("Bojalar yor-yor")
-    assert p.url() == "https://music.youtube.com/search?q=Bojalar+yor-yor"
-
-    class V:
-        def url(self):
-            from PySide6.QtCore import QUrl
-            return QUrl(web.MUSIC_HOME_URL)
-    p.view, p._pending, p.music_vid = V(), "", "abcdefghijk"
-    assert p.url() == web.MUSIC_URL.format(id="abcdefghijk")   # boshqa sahifada ham o'ynayotgan qo'shiq
-    p.view = None
-    assert web.BrowserPage(_Ctx()).home == web.HOME_URL
+    assert p.url() == "https://duckduckgo.com/?q=Bojalar+yor-yor" and not p._start_on
+    p.address.setText("vk.com/video-1_2")
+    p._address_entered()
+    assert p.url() == "https://vk.com/video-1_2"
+    p.open(web.START_URL)
+    assert p._start_on and p.stack.currentWidget() is p.start
+    ctx.settings["browser_home"] = "https://ok.ru/"
+    assert p.home == "https://ok.ru/"
+    yt = web.BrowserPage(_Ctx())
+    assert yt.home == web.HOME_URL and not yt.btn_star.isVisibleTo(yt) and yt.start is None
+    monkeypatch.setattr(yt, "_create_view", lambda: False)
+    yt.search("Bojalar")
+    assert yt.url() == "https://www.youtube.com/results?search_query=Bojalar"

@@ -65,7 +65,13 @@ DEFAULTS = {
     "report_name": "",            # "Muammo haqida xabar": oxirgi yozilgan ism
     "run_in_background": True,    # oyna yopilganda dastur trayda ishlashda davom etadi (musiqa, yuklashlar)
     "bg_hint_shown": False,       # "Dastur fonda ishlayapti" bildirishnomasi bir marta
+    "browser_home": "",           # "Brauzer" bo'limining bosh sahifasi ("" - xatcho'plar sahifasi)
+    "search_engine": "google",    # "Brauzer": manzil satridagi qidiruv - google | yandex | duckduckgo
+    "bookmarks": [],              # "Brauzer" xatcho'plari [{"title", "url"}]; bo'sh ro'yxat - standartlar (app/bookmarks.py)
+    "bookmarks_set": False,       # foydalanuvchi xatcho'plarni o'zgartirganmi (False - standart ro'yxat)
 }
+
+SEARCH_ENGINES = ("google", "yandex", "duckduckgo")
 
 
 class Settings:
@@ -101,6 +107,8 @@ class Settings:
             self._data["rate_limit_kbs"] = 0
         if self._data["on_exists"] not in ("auto", "skip", "overwrite", "rename"):
             self._data["on_exists"] = "auto"
+        if self._data["search_engine"] not in SEARCH_ENGINES:
+            self._data["search_engine"] = "google"
         from .sponsorblock import CATEGORIES
         self._data["sb_categories"] = [c for c in CATEGORIES if c in set(map(str, self._data["sb_categories"]))]
         # kompyuterni o'chirish/uxlatish tanlovi xavfli: keyingi ochilishda o'z-o'zidan qayta yoqilmasin

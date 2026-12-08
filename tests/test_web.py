@@ -105,7 +105,8 @@ def test_webaudio_ad_skip_and_error(audio):
     assert _wait(app, lambda: (a.page.runJavaScript("window.skipped||0", 0, skipped.append), skipped and skipped[-1])[1])
     a.page.runJavaScript("document.getElementById('movie_player').classList.remove('ad-showing');"
                          "document.querySelector('.ytp-error').style.display='block';")
-    assert _wait(app, lambda: ev["failed"]) and ev["failed"][0] == "Video unavailable"
+    assert _wait(app, lambda: ev["failed"]) and ev["failed"][0] == web.t("player_gave_up", e="Video unavailable")
+    assert not a.want and not a.timer.isActive()
 
 
 def test_webaudio_error_reloads_and_continues(audio):
@@ -162,6 +163,97 @@ def test_watchdog_stall_resume_and_seek():
     a.check(dict(st, t=50.0, ad=True), 700.0)
     a.check(dict(st, t=50.0, ad=True), 720.0)
     assert not rec
+
+
+def _fake_audio(monkeypatch, urls=("u1", "u2")):
+    """WebAudio, sahifasiz: qayta ochish (_reopen) yoziladi, kutishlar 0."""
+    from PySide6.QtGui import QGuiApplication
+    app = QGuiApplication.instance() or QGuiApplication([])
+    a = web.WebAudio()
+    a.RETRY_DELAYS = (0.0, 0.0, 0.0)
+    a.NET_DELAYS = (0.0, 0.0)
+    a.vid, a.want, a._urls, a._src = "abcdefghijk", True, list(urls), 0
+    rec, failed, states = [], [], []
+    monkeypatch.setattr(a, "_reopen", lambda why, fresh=False: rec.append((why, a._src, fresh)))
+    monkeypatch.setattr(web, "bypass_adblock", lambda s: rec.append(("bypass", s)))
+    monkeypatch.setitem(web._cfg, "adblock", True)
+    a.failed.connect(failed.append)
+    a.state.connect(states.append)
+    return app, a, rec, failed, states
+
+
+def _spin(app, ms=100):
+    end = time.time() + ms / 1000
+    while time.time() < end:
+        app.processEvents()
+        time.sleep(0.005)
+
+
+def test_webaudio_recovery_bounded_then_gives_up(monkeypatch):
+    """YouTube "Something went wrong": bir qo'shiqqa jami MAX_RETRY urinish (manba almashadi, oxirgisi yangi sahifa va
+    reklama filtrisiz), keyin failed - cheksiz qayta yuklash yo'q."""
+    app, a, rec, failed, states = _fake_audio(monkeypatch)
+    a._recover("Something went wrong", page_error=True)
+    _spin(app)
+    assert rec == [("Something went wrong", 1, False)] and {"retry": True} in states   # sahifa xatosi - boshqa manba
+    a._recover("stall")
+    _spin(app)
+    assert rec[-1] == ("stall", 0, False)                                                # 2-urinish - yana almashadi
+    a._recover("stall")
+    _spin(app)
+    assert ("bypass", a.BYPASS_S) in rec and rec[-1] == ("stall", 1, True)              # oxirgisi: yangi sahifa
+    assert not failed
+    a._recover("Something went wrong", page_error=True)
+    _spin(app)
+    assert failed == [web.t("player_gave_up", e="Something went wrong")] and not a.want and not a.timer.isActive()
+    assert len([r for r in rec if r[0] != "bypass"]) == a.MAX_RETRY
+
+
+def test_webaudio_retries_not_reset_by_good_playback(monkeypatch):
+    """O'ynab turib yana buzilsa ham hisob davom etadi (oldin 10 s o'ynasa 0 ga qaytardi - cheksiz aylanish)."""
+    app, a, rec, failed, states = _fake_audio(monkeypatch)
+    a._recover("err", page_error=True)
+    _spin(app)
+    st = {"t": 0, "d": 200, "paused": False, "ended": False, "ad": False}
+    a._from_t = 0
+    for i in range(30):
+        a.check(dict(st, t=float(i)), 100.0 + i)
+    assert a._retries == 1
+    for _ in range(a.MAX_RETRY):
+        a._recover("err", page_error=True)
+        _spin(app)
+    assert len(failed) == 1
+    a._reset_watch()                                  # yangi qo'shiq - hisob boshidan
+    assert a._retries == 0
+
+
+def test_webaudio_stale_retry_cancelled_by_new_song(monkeypatch):
+    app, a, rec, failed, states = _fake_audio(monkeypatch)
+    a.RETRY_DELAYS = (0.05, 0.05, 0.05)
+    a._recover("err")
+    a._gen += 1                                       # yangi qo'shiq/to'xtatish
+    _spin(app, 200)
+    assert rec == [] and not failed
+
+
+def test_webaudio_load_failed_online_vs_offline(monkeypatch):
+    """Sahifa ochilmadi: internet bor - urinish hisoblanadi; yo'q - kutiladi (oraliq uzayadi), NET_WAIT_S dan keyin failed."""
+    app, a, rec, failed, states = _fake_audio(monkeypatch)
+    a._load_failed(True, "u1")
+    _spin(app)
+    assert a._retries == 1 and rec and rec[-1][0] == "page load failed (internet ok)"
+    rec.clear()
+    n = a._retries
+    a._load_failed(False, "u1")
+    _spin(app)
+    assert a._retries == n and rec == [("network", a._src, False)] and states[-1] == {"net": True}
+    assert a._net_tries == 1 and a._net_since > 0
+    a._net_since = time.monotonic() - a.NET_WAIT_S - 1
+    a._load_failed(False, "u1")
+    assert failed == [web.t("web_load_failed")] and not a.want
+    a.vid = ""
+    a._load_failed(True, "u1")                        # to'xtatilgan - hech narsa
+    assert len(failed) == 1
 
 
 def test_webaudio_fallback_source(page_dir, tmp_path, monkeypatch):
@@ -316,3 +408,17 @@ def test_login_cookie_sync(tmp_path, monkeypatch):
     assert not os.path.exists(tmp_path / "web" / "login_sync.txt")
     assert web.set_login_file("") is False
     page.deleteLater()
+
+
+def test_webaudio_last_attempt_fresh_page(audio):
+    """Oxirgi urinish: eski sahifa tashlanib, yangisi yaratiladi va o'yin davom etadi."""
+    app, a, ev = audio
+    a.MAX_RETRY = 1
+    a.RETRY_DELAYS = (0.2,)
+    assert _wait(app, lambda: ev["states"] and ev["states"][-1].get("t", 0) > 0.3)
+    old = a.page
+    a.page.runJavaScript("document.querySelector('.ytp-error').style.display='block';")
+    assert _wait(app, lambda: a.page is not old and a.page is not None)
+    n = len(ev["states"])
+    assert _wait(app, lambda: any(s.get("t", 0) > 0.3 and not s.get("err") for s in ev["states"][n:]))
+    assert not ev["failed"] and a._retries == 1

@@ -362,6 +362,35 @@ class SettingsPage(ScrollPage):
         form.addRow(t("s_web"), box)
         self.web_box = box
 
+        # "Brauzer" bo'limi: bosh sahifa, qidiruv tizimi, ma'lumotlarni tozalash (profil YouTube bilan umumiy)
+        self.ed_home = QLineEdit(s.get("browser_home") or "")
+        self.ed_home.setPlaceholderText(t("browser_home_ph"))
+        self.ed_home.editingFinished.connect(self._browser_home)
+        form.addRow(t("s_browser_home"), self.ed_home)
+        from app.config import SEARCH_ENGINES
+        self.cmb_engine = QComboBox()
+        for key in SEARCH_ENGINES:
+            self.cmb_engine.addItem(t("engine_" + key), key)
+        self.cmb_engine.setCurrentIndex(max(0, self.cmb_engine.findData(s.get("search_engine"))))
+        self.cmb_engine.currentIndexChanged.connect(lambda i: s.set("search_engine", self.cmb_engine.itemData(i)))
+        form.addRow(t("s_search_engine"), self.cmb_engine)
+        self.btn_clear_cookies = button(t("browser_clear_cookies"))
+        self.btn_clear_cache = button(t("browser_clear_cache"))
+        self.btn_clear_hist = button(t("browser_clear_history"))
+        self.btn_clear_cookies.clicked.connect(lambda: self.ctx.clear_browser_cookies())
+        self.btn_clear_cache.clicked.connect(self._clear_web_cache)
+        self.btn_clear_hist.clicked.connect(self._clear_web_history)
+        from .links_page import FlowLayout
+        dw = QWidget()
+        drow = FlowLayout(dw, spacing=6)          # tor oynada keyingi qatorga o'tadi
+        for b in (self.btn_clear_cookies, self.btn_clear_cache, self.btn_clear_hist):
+            drow.addWidget(b)
+        dbox = QVBoxLayout()
+        dbox.setSpacing(6)
+        dbox.addWidget(dw)
+        dbox.addWidget(label(t("browser_data_hint"), "Small", wrap=True))
+        form.addRow(t("s_browser_data"), dbox)
+
         lbox = QVBoxLayout()
         lbox.setSpacing(6)
         self.btn_log = button(t("log_open"), None, "folder")
@@ -373,6 +402,34 @@ class SettingsPage(ScrollPage):
         self.lbl_log = label(t("log_hint"), "Small", wrap=True)
         lbox.addWidget(self.lbl_log)
         gform.addRow(t("s_log"), lbox)
+
+    def _browser_home(self):
+        from .web import to_url
+        text = self.ed_home.text().strip()
+        url = to_url(text, self.ctx.settings.get("search_engine")) if text else ""
+        if url != text:
+            self.ed_home.setText(url)
+        self.ctx.settings.set("browser_home", url)
+
+    def _clear_web_cache(self):
+        from . import web
+        if web.available()[0]:
+            web.clear_cache()
+        self.ctx.toast(t("browser_cleared"))
+
+    def _clear_web_history(self):
+        from . import web
+        if web.available()[0]:
+            web.clear_history()
+        for p in getattr(getattr(self.ctx, "browser", None), "tabs", []):
+            if p.view is not None:
+                p.view.history().clear()
+                p._nav_state()
+        yt = getattr(self.ctx, "youtube", None)
+        if yt is not None and yt.view is not None:
+            yt.view.history().clear()
+            yt._nav_state()
+        self.ctx.toast(t("browser_cleared"))
 
     def _web_opt(self, key: str, on: bool):
         self.ctx.settings.set(key, on)
