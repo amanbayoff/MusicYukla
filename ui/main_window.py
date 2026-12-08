@@ -331,11 +331,26 @@ class MainWindow(QMainWindow):
         yt = getattr(self.app_ctx, "yt_login", None)
         path = cookies_path() if (yt is not None and yt.info() is not None) else ""
         if web.set_login_file(path):
-            for w in self.web_pages():
-                w.reload()
+            # keyingi aylanishda: bu chaqiruv brauzer navigatsiyasi ichidan kelishi mumkin (kirish so'rovi ->
+            # Sozlamalar -> holat o'zgardi) - navigatsiya ichida yangi navigatsiya Chromium'ni yiqitadi
+            QTimer.singleShot(0, self, self._reload_web)
+
+    def _reload_web(self):
+        for w in self.web_pages():
+            w.reload()
 
     def _web_login(self):
-        """Ichki brauzerda "Kirish" bosildi: Google u yerda kirishga ruxsat bermaydi - o'z brauzer orqali."""
+        """Ichki brauzerda Google kirish sahifasi (yoki kirish oynasi) ochilmoqchi bo'ldi ("Obuna bo'lish", "Kirish"
+        va h.k.): Google u yerda kirishga ruxsat bermaydi - o'rniga Sozlamalardagi "YouTube'ga kirish" bo'limi.
+        Signal web.Page dan navigatsiya tugagach (QTimer 0) keladi."""
+        if getattr(self, "_closing", False):
+            return
+        for w in self.web_pages():
+            if getattr(w, "_fs", False) and w.view is not None:     # butun ekrandan chiqib
+                from PySide6.QtWebEngineCore import QWebEnginePage
+                w.view.page().triggerAction(QWebEnginePage.WebAction.ExitFullScreen)
+        if self.bg.active or not self.isVisible():
+            self.bring_to_front()
         self.toast(t("web_login_hint"))
         self.open_cookie_settings()
 

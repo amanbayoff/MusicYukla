@@ -134,7 +134,8 @@ def to_url(text: str) -> str:
 
 
 # ====================================================================== Google kirish sahifasi
-_LOGIN_PATHS = ("/servicelogin", "/signin", "/v3/signin", "/accountchooser", "/interactivelogin", "/addsession")
+_LOGIN_PATHS = ("/servicelogin", "/signin", "/v3/signin", "/accountchooser", "/interactivelogin", "/addsession",
+                "/signup", "/lifecycle/", "/embedded/setup", "/o/oauth2")
 
 
 def is_login_url(url: str) -> bool:
@@ -332,22 +333,79 @@ def set_segments(page, vid: str, segs) -> None:
 
 
 _page_cls = None
+LOGIN_DEBOUNCE_S = 2.0      # bir bosishda bir necha so'rov (yo'naltirish, popup) - bitta login_requested
 
 
 def _page_class():
-    """QWebEnginePage: Google kirish sahifasiga o'tish to'xtatiladi va login_requested chiqariladi."""
+    """QWebEnginePage: Google kirish sahifasiga o'tish to'xtatiladi va login_requested chiqariladi.
+
+    Muhim: signal navigatsiya qayta chaqiruvi (acceptNavigationRequest) ICHIDA chiqarilmaydi - keyingi aylanishda
+    (QTimer 0). Aks holda ulangan kod (bo'lim almashishi, kirish holati -> sahifani qayta yuklash) Chromium
+    navigatsiyasi o'rtasida yangi navigatsiya boshlaydi va jarayon yiqiladi (YouTube'da "Obuna bo'lish" ->
+    kirish sahifasi -> dastur yopilib qolardi).
+    Yangi oyna/yorliq (target=_blank, window.open) so'ralsa - vaqtinchalik "popup" sahifa manzilni ushlaydi:
+    kirish sahifasi bo'lsa login_requested, aks holda open_requested (shu oynaning o'zida ochiladi)."""
     global _page_cls
     if _page_cls is None:
         from PySide6.QtWebEngineCore import QWebEnginePage
 
-        class Page(QWebEnginePage):
-            login_requested = Signal()
+        class Popup(QWebEnginePage):
+            """Yangi oyna so'rovi: birinchi haqiqiy manzil ochuvchi sahifaga beriladi, o'zi o'chiriladi."""
+
+            def __init__(self, profile, opener):
+                super().__init__(profile, opener)
+                self.opener = opener
+                self.done = False
+                QTimer.singleShot(15000, self, self._drop)      # hech narsa ochilmadi - tozalanadi
 
             def acceptNavigationRequest(self, url, nav_type, is_main_frame):
-                if is_main_frame and is_login_url(url.toString()):
-                    self.login_requested.emit()
-                    return False
+                try:
+                    u = url.toString()
+                    if not is_main_frame or self.done:
+                        return False
+                    if not u or u == "about:blank":
+                        return True              # window.open() bo'sh - keyingi manzil kutiladi
+                    self.done = True
+                    if is_login_url(u):
+                        self.opener.request_login()
+                    else:
+                        QTimer.singleShot(0, self.opener, lambda q=QUrl(url): self.opener.open_requested.emit(q))
+                    QTimer.singleShot(0, self, self._drop)
+                except Exception as e:  # noqa: BLE001 - Chromium qayta chaqiruvidan xato chiqmasin
+                    append_log(f"web popup: {e!r}")
+                return False
+
+            def _drop(self):
+                self.done = True
+                self.deleteLater()
+
+        class Page(QWebEnginePage):
+            login_requested = Signal()
+            open_requested = Signal(QUrl)     # popup manzili: shu sahifada ochish
+
+            popups = False                    # BrowserPage: True (WebAudio yashirin sahifasida popup yo'q)
+            _login_t = 0.0
+
+            def request_login(self):
+                now = time.monotonic()
+                if now - self._login_t < LOGIN_DEBOUNCE_S:
+                    return
+                self._login_t = now
+                QTimer.singleShot(0, self, self.login_requested.emit)
+
+            def acceptNavigationRequest(self, url, nav_type, is_main_frame):
+                try:
+                    if is_main_frame and is_login_url(url.toString()):
+                        self.request_login()
+                        return False
+                except Exception as e:  # noqa: BLE001
+                    append_log(f"web nav: {e!r}")
                 return super().acceptNavigationRequest(url, nav_type, is_main_frame)
+
+            def createWindow(self, _type):
+                if not self.popups:
+                    return None
+                return Popup(self.profile(), self)
 
         _page_cls = Page
     return _page_cls
@@ -459,16 +517,14 @@ class BrowserPage(QWidget):
             return False
         from PySide6.QtWebEngineWidgets import QWebEngineView
 
-        class View(QWebEngineView):
-            def createWindow(self, _type):      # yangi oyna/yorliq so'ralsa - shu oynaning o'zida
-                return self
-
-        self.view = View(self.body)
+        self.view = QWebEngineView(self.body)
         page = _page_class()(profile(), self.view)
+        page.popups = True                  # yangi oyna/yorliq so'ralsa - shu oynaning o'zida (Page.createWindow)
         _settings(page)
         self.view.setPage(page)
         page.fullScreenRequested.connect(self._fullscreen)
         page.login_requested.connect(self.login_requested.emit)
+        page.open_requested.connect(lambda q: self.open(q.toString()))
         self.view.urlChanged.connect(self._url_changed)
         self.view.loadStarted.connect(self._load_started)
         self.view.loadProgress.connect(self._load_progress)

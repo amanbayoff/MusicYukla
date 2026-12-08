@@ -313,3 +313,18 @@ yetib kelgan hodisalar: ilova darajasidagi eventFilter WebEngine bilan segfault 
 Vidjet testlari alohida jarayonda (`tests\widgets_162.py`): boshqa test fayllari QCoreApplication yaratadi.
 pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.com, touchpad surish yo'nalishi
 (Windows'da), haqiqiy WinError 32 holati.
+
+## UI-2 (foydalanuvchi tasdiqlagan bandlar; reliz - keyin, faqat foydalanuvchi aytganda)
+- [ ] 31. Moslashuvchan oyna, aylantirishsiz: masshtab (shrift/belgi/karta) oyna o'lchamidan, kartalar ustunlari,
+      matn "…" bilan qisqaradi; yon panel/sarlavha/pleer doim ko'rinadi. Faqat uzun qo'shiq ro'yxatlari aylanadi.
+- [ ] 32. Yon panel yig'ilganda - faqat belgilar (tor ustun, maslahatlar), holat saqlanadi.
+- [x] 33. YouTube/YouTube Music: Google kirish (navigatsiya, yo'naltirish, popup, window.open) dasturni yiqitmasin,
+      to'xtatilib Sozlamalardagi "YouTube'ga kirish" ga o'tilsin.
+      Sabab: login_requested navigatsiya qayta chaqiruvi ichida sinxron chiqarilardi (bo'lim almashishi/qayta
+      yuklash -> Chromium SIGTRAP) va View.createWindow o'zini qaytarardi. Endi signal QTimer 0 + 2 s debounce;
+      yangi oyna - vaqtinchalik Popup sahifa (kirish bo'lsa login, aks holda shu oynada). tests/widgets_ui2.py.
+- [ ] 34. Sozlamalar: kirilgan bo'lsa faqat "Chiqish", kirilmagan bo'lsa faqat "Kirish".
+- [ ] 35. Bosh sahifa: Trenddagi qo'shiqlar ostida "Ko'proq ko'rsatish" (+20, dublikatsiz, tugamaydi).
+- [ ] 36. Bir vaqtda bitta ovoz manbai (YouTube, YouTube Music, pastki pleer); pauza qilingan o'zi davom etmaydi.
+- [ ] 37. YouTube Music pastki pleerdan boshqariladi (nom, artist, muqova, vaqt, ⏯, ⏮/⏭, siljitish, ovoz).
+- [ ] 38. Mini-pleer: sarlavhadagi tugma, kichik doim ustidagi oyna (o'ng pastda), boshqaruv, tiklash, chiqish.
