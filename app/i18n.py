@@ -464,6 +464,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "st_tab_web": {"uz": "Brauzer", "ru": "Браузер"},
     "st_tab_update": {"uz": "Yangilanish", "ru": "Обновления"},
     "st_tab_clean": {"uz": "Tozalash", "ru": "Очистка"},
+    "player_ytm": {"uz": "YouTube Music", "ru": "YouTube Music"},
     "more_btn": {"uz": "Ko'proq ko'rsatish", "ru": "Показать ещё"},
     "more_loading": {"uz": "Yuklanmoqda…", "ru": "Загрузка…"},
     "more_err": {"uz": "Yuklab bo'lmadi: {e}. Qayta bosing", "ru": "Не удалось загрузить: {e}. Нажмите ещё раз"},

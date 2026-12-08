@@ -996,35 +996,38 @@ check(_eng.calls[-1] != "pause", "Mini-pleer: video ochilishi bilan musiqa darho
 _mp.play_track(_q[0], _q)
 _eng.state.emit({"t": 1, "d": 200, "paused": False, "ended": False, "ad": False, "err": ""})
 win.youtube.video_playing.emit(True)
-check(_eng.calls[-1] == "pause" and not _mp._playing and win._music_held,
-      "Musiqa+YouTube: video ovoz bilan o'ynasa musiqa pauza")
+check(_eng.calls[-1] == "pause" and not _mp._playing,
+      "Bitta ovoz manbai: YouTube'da video ovoz bilan o'ynasa musiqa pauza")
 win.youtube.video_playing.emit(False)
-check(_eng.calls[-1] == "play" and _mp._playing and not win._music_held,
-      "Musiqa+YouTube: video to'xtasa/yopilsa musiqa o'zi davom etadi")
-_mp.toggle()                                   # foydalanuvchi o'zi pauza qildi
-win.youtube.video_playing.emit(True)
-win.youtube.video_playing.emit(False)
-check(_eng.calls[-1] == "pause" and not _mp._playing, "Musiqa+YouTube: o'zingiz to'xtatgan musiqa o'zi yoqilmaydi")
-# haqiqiy sahifa: YouTube bo'limida video ovoz bilan o'ynaydi -> musiqa pauza; bo'limdan chiqilsa -> davom
-_mp.toggle()
+pump(50)
+check(_eng.calls[-1] == "pause" and not _mp._playing,
+      "Bitta ovoz manbai: video to'xtasa ham pauza qilingan musiqa o'zi davom etmaydi")
+_mp.toggle()                                   # foydalanuvchi musiqani o'zi yoqdi
+check(_eng.calls[-1] == "play" and _mp._playing, "Bitta ovoz manbai: ▶ bosilsa musiqa davom etadi")
+# haqiqiy sahifa: YouTube bo'limida video ovoz bilan o'ynaydi -> musiqa pauza ("play" hodisasi darhol)
 yb = win.youtube                               # (oyna oldinroq qayta qurilgan)
 yb.open(_web.HOME_URL)
 win.show_page(YOUTUBE)
 wait(lambda: yb.view.url().toString() == _web.HOME_URL, 20, "web home 2")
-yb.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
-wait(lambda: yb.playing and _eng.calls[-1] == "pause", 15, "video_playing")
-check(yb.playing and _eng.calls[-1] == "pause" and win._music_held,
-      "Musiqa+YouTube: ichki brauzerdagi video ovozi aniqlandi, musiqa pauza")
-check(_mp._playing is False and win.stack.currentIndex() == YOUTUBE, "Musiqa+YouTube: YouTube bo'limida turish o'zi musiqani to'xtatmaydi (faqat video)")
+_ms = []
+yb.media_started.connect(lambda: _ms.append(1))
+yb.view.page().runJavaScript("var v=document.getElementById('v'); v.pause(); v.muted=false; v.volume=1; v.play();")
+wait(lambda: _ms and _eng.calls[-1] == "pause", 15, "media_started")
+check(_ms and _eng.calls[-1] == "pause" and not _mp._playing,
+      "Bitta ovoz manbai: ichki brauzerdagi video 'play' hodisasi -> musiqa pauza")
+check(win.stack.currentIndex() == YOUTUBE, "Bitta ovoz manbai: YouTube bo'limida turish o'zi musiqani to'xtatmaydi (faqat video)")
 win.show_page(HOME)
-wait(lambda: _mp._playing, 15, "music resume")
-check(_mp._playing and _eng.calls[-1] == "play", "Musiqa+YouTube: bo'limdan chiqilsa (video pauza) musiqa davom etadi")
+pump(1500)
+check(not _mp._playing and _eng.calls[-1] == "pause", "Bitta ovoz manbai: bo'limdan chiqilsa ham musiqa o'zi yoqilmaydi")
+_mp.toggle()
 win.show_page(YOUTUBE)
 pump(300)
 check(_mp._playing, "Musiqa+YouTube: YouTube bo'limiga o'tganda musiqa fonda o'ynab turadi")
 _mp.pause()
+_n_ms = len(_ms)
 yb.view.page().runJavaScript("var v=document.getElementById('v'); v.play();")
-wait(lambda: yb.playing, 15, "video again")
+wait(lambda: len(_ms) > _n_ms, 15, "video again")
+pump(100)
 _mp.toggle()                                   # YouTube bo'limida turib musiqani qayta yoqish
 check(_eng.calls[-1] == "play" and _mp._playing, "Musiqa+YouTube: YouTube bo'limida ▶ musiqani yoqadi")
 _vp = []
@@ -1276,6 +1279,64 @@ win.search.setText("Bojalar")
 win._do_search()
 check(win.ytmusic.url().startswith("https://music.youtube.com/search?q=Bojalar"),
       "YouTube Music: yuqoridagi qidiruv YouTube Music'da qidiradi: " + win.ytmusic.url())
+win.show_page(HOME)
+
+# ---------------- YouTube Music pastki pleerdan boshqariladi + bitta ovoz manbai (UI-2)
+_ym, _pl = win.ytmusic, win.player
+_pl.play_track(_Track(video_id="own1", title="O'z qo'shig'im", artists=["Bojalar"]), [])
+_pl.engine.state.emit({"t": 3, "d": 200, "paused": False})
+check(_pl.is_playing and _pl.remote is None, "YT Music: avval dasturning o'z pleeri o'ynayapti")
+_ym.open(QUrl.fromLocalFile(fake_media.MUSIC_FILE).toString())
+win.show_page(YTMUSIC)
+wait(lambda: _ym.view.url().toString().endswith("ytm.html") and not _ym._big, 20, "ytm page")
+_pl.engine.calls.clear()
+_ym.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
+wait(lambda: _pl.remote is _ym and _pl.title.text() == "Qo'shiq A", 15, "ytm remote")
+check(_pl.remote is _ym and "pause" in _pl.engine.calls and not _pl._playing,
+      "Bitta ovoz manbai: YouTube Music boshlansa o'z pleerimiz pauza")
+check(_pl.title.text() == "Qo'shiq A" and _pl.sub.text() == "Ijrochi A" and _pl.cover.url.endswith("ytm0=w544-h544"),
+      "YT Music: pastki pleerda nom, ijrochi, muqova")
+wait(lambda: _pl.pos.maximum() > 0 and _pl.is_playing, 10, "ytm time")
+check(_pl.pos.maximum() >= 29 and _pl.is_playing and _pl.time.text().endswith("/ 0:30"),
+      f"YT Music: vaqt va davomiylik ({_pl.time.text()})")
+_pl.next()
+wait(lambda: _pl.title.text() == "Qo'shiq B", 10, "ytm next")
+check(_pl.title.text() == "Qo'shiq B", "YT Music: ⏭ pastki pleerdan")
+_pl.prev()
+wait(lambda: _pl.title.text() == "Qo'shiq A", 10, "ytm prev")
+check(_pl.title.text() == "Qo'shiq A", "YT Music: ⏮ pastki pleerdan")
+_pl.pos.setValue(20)
+_pl._seek()
+wait(lambda: _pl.pos.value() >= 19, 10, "ytm seek")
+check(_pl.pos.value() >= 19, "YT Music: siljitish pastki pleerdan")
+_pl.vol.setValue(37 if _pl.vol.value() != 37 else 38)
+_want = _pl.vol.value() / 100
+_vv = []
+wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').volume", 0, _vv.append), _vv and abs(_vv[-1] - _want) < 0.02)[1], 10, "ytm vol")
+check(_vv and abs(_vv[-1] - _want) < 0.02, f"YT Music: ovoz balandligi pastki pleerdan ({_vv[-1:]})")
+_pl.vol.setValue(100)
+_pl.toggle()
+wait(lambda: _ym.playing is False or not _pl.is_playing, 10, "ytm pause")
+_vp2 = []
+wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append), _vp2 and _vp2[-1] is True)[1], 10, "ytm paused")
+check(_vp2 and _vp2[-1] is True and not _pl.is_playing, "YT Music: ⏸ pastki pleerdan")
+pump(2500)
+_vp2.clear()
+_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append)
+wait(lambda: _vp2, 5, "ytm still paused")
+check(_vp2 and _vp2[-1] is True, "Bitta ovoz manbai: pauza qilingan YouTube Music o'zi davom etmaydi")
+_pl.toggle()
+wait(lambda: _pl.is_playing, 10, "ytm play")
+check(_pl.is_playing and _pl.remote is _ym, "YT Music: ▶ pastki pleerdan")
+check(win._tray_menu is None or win._tray_title.text().startswith("Qo'shiq A"), "YT Music: tray menyusida ham shu qo'shiq")
+pump(1500)   # ▶ dan keyingi 'play' hodisasi (media_started) yetib kelsin
+# o'z pleerimizda qo'shiq yoqilsa - u boshqaradi, YouTube Music pauza
+_pl.play_track(_Track(video_id="own2", title="Yana o'zimniki", artists=["Bojalar"]), [])
+_vp2.clear()
+wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append), _vp2 and _vp2[-1] is True)[1], 10, "ytm paused by own")
+check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki" and _vp2 and _vp2[-1] is True,
+      f"Bitta ovoz manbai: o'z pleerimiz qaytadan boshqaradi, YouTube Music pauza ({_pl.remote}, {_vp2[-1:]})")
+_pl.stop()
 win.show_page(HOME)
 
 # ---------------- Fonda ishlash (1.6.0)

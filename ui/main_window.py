@@ -201,10 +201,11 @@ class MainWindow(QMainWindow):
         self.btn_quit.clicked.connect(self.quit_app)
         self.theme.changed.connect(self._theme_changed)
         self.player.playing_changed.connect(self._playing_changed)
-        # YouTube bo'limida video ovoz bilan o'ynasa - musiqa pauza; video to'xtasa/yopilsa - musiqa davom etadi
-        self._music_held = False
+        # Bir vaqtda bitta ovoz manbai: YouTube, YouTube Music va pastki pleer - qaysi biri boshlansa, qolganlari
+        # pauza (pauza qilingan manba o'zi davom etmaydi). YouTube Music - pastki pleerdan boshqariladi.
         for web_page in (self.youtube, self.ytmusic):
-            web_page.video_playing.connect(self._video_playing)
+            web_page.video_playing.connect(lambda on, w=web_page: on and self._source_started(w))
+            web_page.media_started.connect(lambda w=web_page: self._source_started(w))
             web_page.login_requested.connect(self._web_login)
         self.player.user_play.connect(self._music_user_play)
         self.player.state_changed.connect(self._update_tray)
@@ -278,7 +279,7 @@ class MainWindow(QMainWindow):
 
     def open_video(self, m, queue=None):
         """Video endi ichki brauzerda (YouTube'ning o'z sahifasida) ochiladi. Musiqa video ovoz bilan boshlanganda
-        pauza bo'ladi (video_playing) va video to'xtagach o'zi davom etadi."""
+        pauza bo'ladi (bir vaqtda bitta ovoz manbai; o'zi qayta yoqilmaydi)."""
         self._back.clear()
         self._set_page(YOUTUBE)
         self.youtube.open(m.url)
@@ -314,25 +315,31 @@ class MainWindow(QMainWindow):
                 return
             self.open_video(tr, queue)
             return
-        self._music_held = False
         self.pause_web()
         self.player.play_track(tr, queue)
 
     # ------------------------------------------------------------ musiqa <-> YouTube bo'limi
-    def _video_playing(self, on: bool):
-        if on:
-            if self.player.is_playing:
-                self.player.pause()
-                self._music_held = True       # musiqani biz to'xtatdik - video tugagach davom etadi
-        elif self._music_held:
-            self._music_held = False
-            self.player.resume()
+    def _source_started(self, src):
+        """Ichki brauzer bo'limida (YouTube yoki YouTube Music) ovoz boshlandi: boshqa manbalar pauza.
+        YouTube Music bo'lsa - pastki pleer uni ko'rsatadi va boshqaradi."""
+        if getattr(self, "_closing", False):
+            return
+        for w in self.web_pages():
+            if w is not src and w.view is not None:
+                w.pause()
+        if src is self.ytmusic:
+            self.player.attach_remote(src)        # o'z qo'shig'imiz pauza qilinadi
+        elif self.player.remote is None:
+            self.player.pause()
+        self._update_tray()
 
     def _music_user_play(self):
-        """Foydalanuvchi musiqani o'zi yoqdi: YouTube'dagi video to'xtatiladi."""
-        self._music_held = False
+        """Foydalanuvchi pastki pleerda ▶ bosdi: boshqa manbalar to'xtatiladi (YouTube Music pleer boshqarayotgan
+        bo'lsa - u o'ynaydi, faqat YouTube to'xtaydi)."""
         for w in self.web_pages():
-            if w.playing:
+            if w is self.player.remote:
+                continue
+            if w.playing or w.view is not None:
                 w.pause()
 
     def apply_web_settings(self):
@@ -376,7 +383,7 @@ class MainWindow(QMainWindow):
 
     def _update_tray(self, force: bool = False):
         p = self.player
-        if getattr(self, "_closing", False) or (p.current is None and not force and not self.bg.active):
+        if getattr(self, "_closing", False) or (not p.has_media() and not force and not self.bg.active):
             return
         from PySide6.QtWidgets import QMenu
         if self._tray_menu is None:
@@ -393,12 +400,12 @@ class MainWindow(QMainWindow):
             m.addSeparator()
             m.addAction(t("quit_app"), self.quit_app)
             self._tray_menu = m
-        title = f"{p.current.title} — {p.current.artist_text}".strip(" —") if p.current else ""
+        title = " — ".join(x for x in p.display() if x)
         self._tray_title.setText(title[:60] or "YuklaPro")
         self._tray_toggle.setText(t("tray_pause") if p.is_playing else t("tray_play"))
-        self._tray_toggle.setEnabled(p.current is not None)
+        self._tray_toggle.setEnabled(p.has_media())
         self._tray_next.setEnabled(p.btn_next.isEnabled())
-        self._tray_prev.setEnabled(p.current is not None)
+        self._tray_prev.setEnabled(p.has_media())
         n = self.notifier()
         n.set_menu(self._tray_menu, ("YuklaPro — " + title[:80]) if title else "YuklaPro")
 
@@ -515,7 +522,7 @@ class MainWindow(QMainWindow):
     def _playing_changed(self, vid):
         self._playing = vid
         if vid:
-            self.pause_web()
+            self.pause_web()       # o'z pleerimizda qo'shiq boshlandi
         for p in self.panels:
             p.view.viewport().update()
 

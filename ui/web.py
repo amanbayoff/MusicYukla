@@ -292,11 +292,30 @@ def guard_source() -> str:
             .replace("%CSS%", json.dumps(_AD_CSS)))
 
 
+# Ovoz manbai boshlandi: sahifadagi video/audio ovoz bilan "play" bo'lsa - xabar (konsol orqali, Page ushlaydi).
+# Bir vaqtda bitta manba: YouTube, YouTube Music va pastki pleer bir-birini pauza qiladi (MainWindow).
+PLAY_MSG = "__yp_media_play__"
+_PLAY_JS = r"""(function(){
+if(window.__ypPlay) return; window.__ypPlay=1;
+document.addEventListener('play', function(e){var m=e.target;
+ if(!m||m.muted||m.volume===0) return;
+ try{console.log('%s')}catch(x){}}, true);
+})();""" % PLAY_MSG
+
+
 def _install_scripts():
     from PySide6.QtWebEngineCore import QWebEngineScript
     col = _profile.scripts()
-    for s in col.find("yp_guard"):
-        col.remove(s)
+    for name in ("yp_guard", "yp_play"):
+        for old in col.find(name):
+            col.remove(old)
+    ps = QWebEngineScript()
+    ps.setName("yp_play")
+    ps.setSourceCode(_PLAY_JS)
+    ps.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    ps.setWorldId(APP_WORLD)
+    ps.setRunsOnSubFrames(False)
+    col.insert(ps)
     s = QWebEngineScript()
     s.setName("yp_guard")
     s.setSourceCode(guard_source())
@@ -382,6 +401,13 @@ def _page_class():
         class Page(QWebEnginePage):
             login_requested = Signal()
             open_requested = Signal(QUrl)     # popup manzili: shu sahifada ochish
+            media_play = Signal()             # sahifada ovozli video/audio boshlandi (_PLAY_JS)
+
+            def javaScriptConsoleMessage(self, level, message, line, source):
+                if message == PLAY_MSG:
+                    QTimer.singleShot(0, self, self.media_play.emit)
+                    return
+                super().javaScriptConsoleMessage(level, message, line, source)
 
             popups = False                    # BrowserPage: True (WebAudio yashirin sahifasida popup yo'q)
             _login_t = 0.0
@@ -420,18 +446,46 @@ if(location.protocol!=='file:'&&!/^\/(watch|shorts\/|live\/|embed\/)/.test(p)) r
 var vs=document.querySelectorAll('video');
 for(var i=0;i<vs.length;i++){var v=vs[i]; if(!v.paused&&!v.ended&&!v.muted&&v.volume>0) return '1'}
 return '0'})()"""
-# YouTube Music: qo'shiq istalgan sahifada (pastki pleer) o'ynaydi - yo'l tekshirilmaydi; qaysi qo'shiq - id
+# YouTube Music: qo'shiq istalgan sahifada (pastki pleer) o'ynaydi - yo'l tekshirilmaydi. JSON: o'ynayaptimi, id,
+# nom/ijrochi/muqova (navigator.mediaSession yoki sahifadagi pleer paneli), vaqt - dasturning pastki pleeri uchun.
 _MUSIC_JS = r"""(function(){
-var on='0', id='';
+var on=false, id='', v=null;
 var vs=document.querySelectorAll('video');
-for(var i=0;i<vs.length;i++){var v=vs[i]; if(!v.paused&&!v.ended&&!v.muted&&v.volume>0) on='1'}
-try{var p=document.getElementById('movie_player'); var d=p&&p.getVideoData&&p.getVideoData(); if(d&&d.video_id) id=d.video_id}catch(e){}
-return on+'|'+id})()"""
+for(var i=0;i<vs.length;i++){if(!v||vs[i].currentTime>0) v=vs[i];
+ if(!vs[i].paused&&!vs[i].ended&&!vs[i].muted&&vs[i].volume>0) {on=true; v=vs[i]}}
+try{var p=document.getElementById('movie_player'); var d=p&&p.getVideoData&&p.getVideoData();
+ if(d&&d.video_id) id=d.video_id}catch(e){}
+var title='', artist='', art='';
+try{var md=navigator.mediaSession&&navigator.mediaSession.metadata;
+ if(md){title=md.title||''; artist=md.artist||'';
+  if(md.artwork&&md.artwork.length) art=md.artwork[md.artwork.length-1].src||''}}catch(e){}
+var bar=document.querySelector('ytmusic-player-bar');
+if(bar&&!title){var tt=bar.querySelector('.title'); if(tt) title=(tt.textContent||'').trim();
+ var by=bar.querySelector('.byline'); if(by) artist=(by.textContent||'').split('\u2022')[0].trim();
+ var im=bar.querySelector('img'); if(im) art=im.src||''}
+return JSON.stringify({on:on, id:id, title:title, artist:artist, art:art,
+ t:v?(v.currentTime||0):0, d:v?(v.duration||0):0, paused:v?v.paused:true, has:!!v})})()"""
+
+# YouTube Music sahifasini pastki pleerdan boshqarish (sahifaning o'z tugmalari/pleeri orqali)
+_MUSIC_CMD_JS = r"""(function(cmd, val){
+var v=document.querySelector('video'); var p=document.getElementById('movie_player');
+var bar=document.querySelector('ytmusic-player-bar');
+function click(sel){var b=bar&&bar.querySelector(sel); if(b){b.click(); return true} return false}
+if(cmd==='play'){if(v) v.play()}
+else if(cmd==='pause'){if(v) v.pause()}
+else if(cmd==='stop'){if(v){v.pause(); v.currentTime=0}}
+else if(cmd==='next'){if(!click('.next-button')&&p&&p.nextVideo) p.nextVideo()}
+else if(cmd==='prev'){if(!click('.previous-button')&&p&&p.previousVideo) p.previousVideo()}
+else if(cmd==='seek'){if(p&&p.seekTo) p.seekTo(val, true); else if(v) v.currentTime=val}
+else if(cmd==='volume'){if(p&&p.setVolume) p.setVolume(Math.round(val*100)); if(v) v.volume=val}
+return '1'})(%s, %s)"""
 
 
 class BrowserPage(QWidget):
     """YouTube (va boshqa saytlar) dastur ichida: tepada boshqaruv paneli va "Yuklab olish"."""
-    video_playing = Signal(bool)    # video ovoz bilan o'ynayapti (musiqa pleerini to'xtatish/davom ettirish)
+    video_playing = Signal(bool)    # video ovoz bilan o'ynayapti (boshqa ovoz manbalari pauza qilinadi)
+    media_started = Signal()        # sahifada ovozli video/audio boshlandi (darhol, "play" hodisasidan)
+    music_state = Signal(dict)      # YouTube Music: hozirgi qo'shiq (nom, ijrochi, muqova, vaqt) - pastki pleer
     login_requested = Signal()      # Google kirish sahifasi ochilmoqchi bo'ldi
 
     POLL_MS = 1000
@@ -502,7 +556,7 @@ class BrowserPage(QWidget):
         self._fs_away = 0.0
         self.address.returnPressed.connect(lambda: self.open(to_url(self.address.text())))
         self.timer = QTimer(self)
-        self.timer.setInterval(self.POLL_MS)
+        self.timer.setInterval(self.POLL_MS // 2 if music else self.POLL_MS)   # musiqa: pleerdagi vaqt silliq
         self.timer.timeout.connect(self._poll)
         self._nav_state()
 
@@ -525,6 +579,7 @@ class BrowserPage(QWidget):
         page.fullScreenRequested.connect(self._fullscreen)
         page.login_requested.connect(self.login_requested.emit)
         page.open_requested.connect(lambda q: self.open(q.toString()))
+        page.media_play.connect(self._media_play)
         self.view.urlChanged.connect(self._url_changed)
         self.view.loadStarted.connect(self._load_started)
         self.view.loadProgress.connect(self._load_progress)
@@ -638,14 +693,39 @@ class BrowserPage(QWidget):
         if self.view is not None and not self.asleep():
             self.view.page().runJavaScript(_MUSIC_JS if self.music else _VIDEO_JS, 0, self._got_playing)
 
+    def _media_play(self):
+        if not self._playing:
+            self._playing = True
+            self._off = 0
+            self.video_playing.emit(True)
+        self.media_started.emit()
+
+    def music_cmd(self, cmd: str, val: float = 0.0):
+        """YouTube Music sahifasini boshqarish (pastki pleerdan): play/pause/stop/next/prev/seek/volume."""
+        if self.view is None or self.asleep():
+            return
+        self.view.page().runJavaScript(_MUSIC_CMD_JS % (json.dumps(cmd), json.dumps(float(val))), 0)
+        if cmd in ("pause", "stop") and self._playing:
+            self._playing = False
+            self._off = 0
+            self.video_playing.emit(False)
+
     def _got_playing(self, raw):
         raw = raw if isinstance(raw, str) else ""
         if self.music:
-            on_s, _, vid = raw.partition("|")
+            try:
+                st = json.loads(raw) if raw else {}
+            except ValueError:
+                st = {}
+            if not isinstance(st, dict):
+                st = {}
+            vid = str(st.get("id") or "")
             if vid and vid != self.music_vid:
                 self.music_vid = vid
                 self._nav_state()
-            raw = on_s
+            if st.get("has"):
+                self.music_state.emit(st)
+            raw = "1" if st.get("on") else "0"
         on = raw == "1"
         if on:
             self._off = 0

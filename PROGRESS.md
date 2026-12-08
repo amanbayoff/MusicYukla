@@ -335,6 +335,10 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
 - [x] 35. Bosh sahifa: Trenddagi qo'shiqlar ostida "Ko'proq ko'rsatish" (+20, dublikatsiz, tugamaydi).
       `YTM.trending_more`: trend playlist (200) -> yangi kliplar -> trend qidiruvlari (playlist, qo'shiq) -> chart
       -> radio (get_watch_playlist, cheksiz). Ro'yxat oxirida tugma qatori (TrackModel.footer), yuklanish/xato.
-- [ ] 36. Bir vaqtda bitta ovoz manbai (YouTube, YouTube Music, pastki pleer); pauza qilingan o'zi davom etmaydi.
-- [ ] 37. YouTube Music pastki pleerdan boshqariladi (nom, artist, muqova, vaqt, ⏯, ⏮/⏭, siljitish, ovoz).
+- [x] 36. Bir vaqtda bitta ovoz manbai (YouTube, YouTube Music, pastki pleer); pauza qilingan o'zi davom etmaydi.
+      Sahifadagi har 'play' hodisasi (profil skripti -> konsol xabari -> `Page.media_play`) `_source_started` ga
+      keladi: qolgan manbalar pauza; avvalgi "video tugagach musiqani davom ettirish" (`_music_held`) olib tashlandi.
+- [x] 37. YouTube Music pastki pleerdan boshqariladi (nom, artist, muqova, vaqt, ⏯, ⏮/⏭, siljitish, ovoz).
+      `BrowserPage.music_state` (0.5 s so'rov: mediaSession + ytmusic-player-bar) va `music_cmd`;
+      `Player.attach_remote/detach_remote`. Haqiqiy music.youtube.com faqat Windows'da qo'lda tekshiriladi.
 - [ ] 38. Mini-pleer: sarlavhadagi tugma, kichik doim ustidagi oyna (o'ng pastda), boshqaruv, tiklash, chiqish.
