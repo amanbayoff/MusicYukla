@@ -77,9 +77,15 @@ QT_QPA_PLATFORM=offscreen MUSICYUKLA_NO_FIRSTRUN=1 .venv/bin/python tests/smoke_
 Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtiriladi, `MUSICYUKLA_RUN_KEY`).
 
 ## Ish qoidalari
-- **Ikki agent tartibi (doimiy):** har vazifani avval 1-agent bajaradi (kod + test + commit/push); u tugagach
-  2-agent butun o'zgarishni tekshiradi (xatolar, kamchiliklar, unutilgan bandlar), topganini tuzatadi va testlarni
-  qayta o'tkazadi. Asosiy sessiya faqat ikkalasini boshqaradi va foydalanuvchiga natijani aytadi.
+- **Uch agent tartibi (doimiy):** asosiy sessiya faqat agentlarni boshqaradi va foydalanuvchiga natijani aytadi.
+  1. **1-agent (bajaruvchi):** faqat foydalanuvchi aytgan yangilikni qo'shadi yoki aytgan xatoni tuzatadi.
+     Test yozmaydi va ishga tushirmaydi, commit/push qilmaydi - o'zgarishlar ishchi papkada qoladi.
+  2. **2-agent (tekshiruvchi):** 1-agent ishini ko'rib chiqadi, xato va kamchiliklarni tuzatadi, testlarni yozadi
+     va o'tkazadi; testlar o'tgach commit + push qiladi.
+  3. **3-agent (sinovchi):** dasturni ishga tushirib, foydalanuvchi kabi sinab ko'radi (smoke, haqiqiy jarayon
+     sinovlari, skrinshotlar). Xato topsa 2-agentga qaytaradi (2-agent tuzatadi, 3-agent qayta sinaydi; ikki
+     aylanishda tuzalmasa to'xtab foydalanuvchiga aytadi). Hammasi o'tgach relizni 3-agentning o'zi chiqaradi
+     (versiya, CHANGELOG uz/ru, push) va GitHub Actions natijasini tekshiradi - foydalanuvchi bunga oldindan ruxsat bergan.
 - Boshlashdan oldin `PROGRESS.md` va `git log --oneline -20`, `git status` ni o'qi; xotiraga tayanma.
 - Band/vazifa: `[ ]` -> `[~]` -> testlar o'tsa `[x]` + 1-3 qator izoh + commit. Testlar o'tmagan kodni commit qilma.
 - Ikki marta tuzalmasa: PROGRESS.md ga "TO'XTADI: sabab" yoz va foydalanuvchiga ayt.
