@@ -1,5 +1,7 @@
 """Yon panel (bo'limlar ro'yxati): ☰ bilan yoki surib ochish/yopish, silliq animatsiya, holat eslab qolinadi.
 
+Yig'ilganda (rail > 0) panel butunlay yo'qolmaydi: tor ustunda faqat belgilar qoladi (nomlari - maslahatda).
+
 Surish:
 - sichqoncha / sensorli ekran: oynaning chap chetidan o'ngga sudrash - ochadi; panelning bo'sh joyidan chapga - yopadi;
 - touchpad: ikki barmoq bilan gorizontal surish (o'ngga - ochadi, chapga - yopadi); ichki brauzer
@@ -45,9 +47,10 @@ class EdgeZone(QWidget):
 class Sidebar(QObject):
     changed = Signal(bool)
 
-    def __init__(self, side: QWidget, root: QWidget, settings, width: int, parent=None):
+    def __init__(self, side: QWidget, root: QWidget, settings, width: int, parent=None, rail: int = 0):
         super().__init__(parent)
         self.side, self.root, self.settings, self.width = side, root, settings, width
+        self.rail = rail            # yig'ilgandagi kenglik (0 - butunlay yashiriladi)
         self.open = bool(settings.get("sidebar_open"))
         self.suspended = False
         self.anim = QVariantAnimation(self)
@@ -77,27 +80,38 @@ class Sidebar(QObject):
             self.anim.stop()
             self._apply(on)
         else:
+            start = self.side.width() if self.side.isVisible() else 0
             self.side.show()
             self.anim.stop()
-            self.anim.setStartValue(self.side.width() if self.side.isVisible() else 0)
-            self.anim.setEndValue(self.width if on else 0)
+            self.anim.setStartValue(start)
+            self.anim.setEndValue(self.width if on else self.rail)
             self.anim.start()
         self._place_edge()
         self.changed.emit(on)
 
     def _apply(self, on: bool):
-        self.side.setFixedWidth(self.width if on else 0)
-        self.side.setVisible(on)
+        self.side.setFixedWidth(self.width if on else self.rail)
+        self.side.setVisible(on or self.rail > 0)
         self._place_edge()
 
+    def set_widths(self, width: int, rail: int):
+        """Masshtab o'zgarganda (moslashuvchan oyna): to'liq va tor kenglik."""
+        self.width, self.rail = width, rail
+        if self.anim.state() != QVariantAnimation.State.Running and self.side.isVisible():
+            self.side.setFixedWidth(width if self.open else rail)
+
+    def current_width(self) -> int:
+        return self.width if self.open else self.rail
+
     def _finished(self):
-        if not self.open:
+        if not self.open and self.rail <= 0:
             self.side.hide()
 
     def _place_edge(self):
         self.edge.setGeometry(0, 0, EDGE_W, self.root.height())
-        self.edge.setVisible(not self.open and not self.suspended)
-        if not self.open:
+        # tor ustun bo'lsa chetdagi zona kerak emas: ustunning o'zidan o'ngga surish ochadi
+        self.edge.setVisible(not self.open and not self.suspended and self.rail <= 0)
+        if self.edge.isVisible():
             self.edge.raise_()
 
     def suspend(self, on: bool):
@@ -116,9 +130,13 @@ class Sidebar(QObject):
             if et == QEvent.Type.MouseButtonPress and e.button() == Qt.MouseButton.LeftButton:
                 self._drag = e.globalPosition().toPoint()
             elif et == QEvent.Type.MouseMove and self._drag is not None:
-                if self._drag.x() - e.globalPosition().toPoint().x() >= SWIPE_PX:
+                dx = e.globalPosition().toPoint().x() - self._drag.x()
+                if -dx >= SWIPE_PX and self.open:
                     self._drag = None
                     self.set_open(False)
+                elif dx >= SWIPE_PX and not self.open:     # tor ustundan o'ngga - ochadi
+                    self._drag = None
+                    self.set_open(True)
             elif et == QEvent.Type.MouseButtonRelease:
                 self._drag = None
             return False

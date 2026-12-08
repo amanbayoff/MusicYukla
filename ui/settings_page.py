@@ -502,6 +502,14 @@ class SettingsPage(ScrollPage):
         self.ctx.settings.set("cookies_browser", val)
         downloader.COOKIES_BROWSER = val
         self._cookie_hint()
+        self._login_source_changed()
+
+    def _login_source_changed(self):
+        """Kukilar manbai qo'lda o'zgardi: "YouTube'ga kirish" holati (tugmalar, ichki brauzer) yangilansin."""
+        if self.yt is not None:
+            self.yt.changed.emit()
+        else:
+            self._yt_changed()
 
     def _choose_cookie_file(self) -> bool:
         from app import downloader
@@ -519,6 +527,7 @@ class SettingsPage(ScrollPage):
             self.cmb_cookies.setCurrentIndex(self.cmb_cookies.findData("file"))
             self.cmb_cookies.blockSignals(False)
         self._cookie_hint()
+        self._login_source_changed()
         self.check_cookies()
         return True
 
@@ -647,11 +656,14 @@ class SettingsPage(ScrollPage):
     def _yt_changed(self):
         yt = self.yt
         running = bool(yt) and yt.state == "running"
+        logged_in = bool(yt) and not running and yt.info() is not None
         self.btn_yt.setText(t("yt_cancel") if running else t("login_btn"))
         self.btn_yt.setEnabled(bool(yt))
+        # kirilgan: faqat "Chiqish"; kirilmagan (yoki kirish jarayonida): faqat "Kirish"/"Bekor qilish"
+        self.btn_yt.setVisible(not logged_in)
         self.cmb_browser.setEnabled(not running)
-        self.cmb_browser.setVisible(self.cmb_browser.count() > 1)
-        self.btn_yt_logout.setVisible(bool(yt) and not running and yt.info() is not None)
+        self.cmb_browser.setVisible(not logged_in and self.cmb_browser.count() > 1)
+        self.btn_yt_logout.setVisible(logged_in)
         self.lbl_yt.setText(yt.text() if yt else t("yt_not_connected"))
         ok = bool(yt) and yt.state == "idle" and yt.info() is not None
         err = bool(yt) and yt.state == "error"

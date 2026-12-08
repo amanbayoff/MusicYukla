@@ -317,13 +317,17 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
 ## UI-2 (foydalanuvchi tasdiqlagan bandlar; reliz - keyin, faqat foydalanuvchi aytganda)
 - [ ] 31. Moslashuvchan oyna, aylantirishsiz: masshtab (shrift/belgi/karta) oyna o'lchamidan, kartalar ustunlari,
       matn "…" bilan qisqaradi; yon panel/sarlavha/pleer doim ko'rinadi. Faqat uzun qo'shiq ro'yxatlari aylanadi.
-- [ ] 32. Yon panel yig'ilganda - faqat belgilar (tor ustun, maslahatlar), holat saqlanadi.
+- [x] 32. Yon panel yig'ilganda - faqat belgilar (tor ustun, maslahatlar), holat saqlanadi.
+      `Sidebar(rail=RAIL_W)`: yig'ilganda 72 px ustun (yashirilmaydi), ustundan o'ngga surish ochadi;
+      `MainWindow._sidebar_mode` - matnlar/logotip yashiriladi, QSS `Nav[rail=true]`. sidebar_open saqlanadi.
 - [x] 33. YouTube/YouTube Music: Google kirish (navigatsiya, yo'naltirish, popup, window.open) dasturni yiqitmasin,
       to'xtatilib Sozlamalardagi "YouTube'ga kirish" ga o'tilsin.
       Sabab: login_requested navigatsiya qayta chaqiruvi ichida sinxron chiqarilardi (bo'lim almashishi/qayta
       yuklash -> Chromium SIGTRAP) va View.createWindow o'zini qaytarardi. Endi signal QTimer 0 + 2 s debounce;
       yangi oyna - vaqtinchalik Popup sahifa (kirish bo'lsa login, aks holda shu oynada). tests/widgets_ui2.py.
-- [ ] 34. Sozlamalar: kirilgan bo'lsa faqat "Chiqish", kirilmagan bo'lsa faqat "Kirish".
+- [x] 34. Sozlamalar: kirilgan bo'lsa faqat "Chiqish", kirilmagan bo'lsa faqat "Kirish".
+      `_yt_changed`: btn_yt/cmb_browser faqat kirilmaganda; kukilar manbai qo'lda o'zgarsa ham yangilanadi
+      (`_login_source_changed` -> yt.changed). smoke: kirish/chiqish/qayta ochilish.
 - [ ] 35. Bosh sahifa: Trenddagi qo'shiqlar ostida "Ko'proq ko'rsatish" (+20, dublikatsiz, tugamaydi).
 - [ ] 36. Bir vaqtda bitta ovoz manbai (YouTube, YouTube Music, pastki pleer); pauza qilingan o'zi davom etmaydi.
 - [ ] 37. YouTube Music pastki pleerdan boshqariladi (nom, artist, muqova, vaqt, ⏯, ⏮/⏭, siljitish, ovoz).

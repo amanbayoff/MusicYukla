@@ -142,6 +142,7 @@ QPushButton#Nav {{ text-align: left; padding: 11px 16px; border: none; border-ra
     background: transparent; font-size: 15px; font-weight: 600; }}
 QPushButton#Nav:hover {{ background: {c['hover']}; }}
 QPushButton#Nav:checked {{ background: {c['chip']}; }}
+QPushButton#Nav[rail="true"] {{ text-align: center; padding: 11px 0; }}
 #TopBar {{ background: transparent; }}
 QMainWindow#MainWin {{ background: {c['border']}; }}
 QPushButton#WinBtn, QPushButton#WinClose {{ background: transparent; border: none; border-radius: 0;

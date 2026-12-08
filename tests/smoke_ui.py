@@ -830,6 +830,8 @@ check(ctx.settings.get("cookies_browser") == "file" and ctx.settings.get("cookie
       "YouTube hisobi: kirgach kukilar avtomatik ulandi")
 check(_sp.lbl_yt.text().startswith("✓") and "Firefox" in _sp.lbl_yt.text() and not _sp.btn_yt_logout.isHidden(),
       "YouTube hisobi: 'Ulangan' holati va 'Chiqish' tugmasi")
+check(_sp.btn_yt.isHidden() and _sp.cmb_browser.isHidden(),
+      "YouTube hisobi: kirilgan - 'YouTube'ga kirish' tugmasi yashirin, faqat 'Chiqish'")
 shot("44_yt_login_ok")
 ctx.login_offered = False
 ctx.manager.login_needed.emit("Boshqa yopiq video")
@@ -841,6 +843,20 @@ pump(50)
 check(ctx.settings.get("cookies_browser") == "" and not os.path.exists(_bl.cookies_path())
       and _sp.lbl_yt.text() == t("yt_not_connected") and _sp.cmb_cookies.currentData() == "",
       "YouTube hisobi: 'Chiqish' kukilarni o'chiradi")
+check(not _sp.btn_yt.isHidden() and _sp.btn_yt_logout.isHidden() and not _sp.cmb_browser.isHidden(),
+      "YouTube hisobi: chiqilgach darhol faqat 'YouTube'ga kirish' ko'rinadi")
+# dastur qayta ochilganda (kirilgan holat) ham faqat "Chiqish"
+_bl.write_netscape([{"name": "LOGIN_INFO", "value": "x", "domain": ".youtube.com", "path": "/",
+                     "expires": 2000000000, "secure": True, "httpOnly": True}], _bl.cookies_path())
+ctx.yt_login._done({"browser": "firefox", "name": "Firefox", "path": _bl.cookies_path()})
+from ui.settings_page import SettingsPage as _SPc  # noqa: E402
+_sp2 = _SPc(win)
+check(_sp2.btn_yt.isHidden() and not _sp2.btn_yt_logout.isHidden(), "YouTube hisobi: ochilishda kirilgan - faqat 'Chiqish'")
+_sp2.cmb_cookies.setCurrentIndex(_sp2.cmb_cookies.findData(""))   # kukilar qo'lda o'chirildi -> hisob ulanmagan
+pump(20)
+check(not _sp.btn_yt.isHidden() and _sp.btn_yt_logout.isHidden(),
+      "YouTube hisobi: kukilar manbai qo'lda o'zgarsa tugmalar darhol yangilanadi")
+_sp2.deleteLater()
 
 # ---------------- Yuklashlar: hajm, tezlik, qolgan vaqt va saralash
 from types import SimpleNamespace as _NS  # noqa: E402
@@ -1197,16 +1213,25 @@ nw2.close()
 win.show_page(HOME)
 pump(50)
 check(win.side.isVisible() and win.sidebar.open, "Yon panel: standart ochiq")
+from ui.main_window import RAIL_W as _RAIL  # noqa: E402
 win.btn_menu.click()
-wait(lambda: not win.side.isVisible(), 3, "sidebar close")
-check(not win.side.isVisible() and ctx.settings.get("sidebar_open") is False and win.sidebar.edge.isVisible(),
-      "Yon panel: ☰ bilan yopildi, holat saqlandi")
+wait(lambda: win.side.width() <= win.sidebar.rail, 3, "sidebar close")
+pump(50)
+_navs = list(win.nav_btns.values())
+check(win.side.isVisible() and win.side.width() == win.sidebar.rail > 0 and ctx.settings.get("sidebar_open") is False
+      and not win.sidebar.edge.isVisible(), "Yon panel: ☰ bilan tor ustunga yig'ildi, holat saqlandi")
+check(all(b.text() == "" and b.toolTip() and b.isVisible() and not b.icon().isNull()
+          and b.geometry().right() <= win.side.width() for b in _navs) and win.logo_icon.isVisible()
+      and not win.logo_text.isVisible(), "Yon panel: yig'ilganda faqat belgilar (nomlari maslahatda)")
 win.grab().save(os.path.join(SHOTS, "54_sidebar_closed.png"))
-QTest.mousePress(win.sidebar.edge, Qt.MouseButton.LeftButton, pos=QPoint(4, 200))
-QTest.mouseMove(win.sidebar.edge, QPoint(100, 200))
-QTest.mouseRelease(win.sidebar.edge, Qt.MouseButton.LeftButton, pos=QPoint(100, 200))
-wait(lambda: win.side.width() >= 232, 3, "sidebar open")
-check(win.sidebar.open and win.side.isVisible(), "Yon panel: chap chetdan o'ngga surilsa ochiladi")
+_sx = win.side.height() - 40      # ustunning bo'sh pastki qismi
+QTest.mousePress(win.side, Qt.MouseButton.LeftButton, pos=QPoint(10, _sx))
+QTest.mouseMove(win.side, QPoint(100, _sx))
+QTest.mouseRelease(win.side, Qt.MouseButton.LeftButton, pos=QPoint(100, _sx))
+wait(lambda: win.side.width() >= win.sidebar.width, 3, "sidebar open")
+pump(50)
+check(all(b.text().strip() for b in _navs) and win.logo_text.isVisible(), "Yon panel: ochilganda nomlar qaytdi")
+check(win.sidebar.open and win.side.isVisible(), "Yon panel: tor ustundan o'ngga surilsa ochiladi")
 
 from ui.main_window import YTMUSIC  # noqa: E402
 win.ytmusic.home = win.ytmusic._pending = _web.HOME_URL     # internetsiz

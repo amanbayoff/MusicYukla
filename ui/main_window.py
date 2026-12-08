@@ -28,6 +28,7 @@ from .widgets import GradientBackground, Toast, ask, button, label, refresh_icon
 
 HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, LINKS, YTMUSIC = range(8)
 WEB_PAGES = (YOUTUBE, YTMUSIC)
+SIDE_W, RAIL_W = 232, 72      # yon panel: to'liq / yig'ilgan (faqat belgilar)
 WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC = 0x0218, 0x0007, 0x0012
 
 
@@ -58,7 +59,7 @@ class MainWindow(QMainWindow):
         # ---- yon panel
         side = QWidget()
         side.setObjectName("Sidebar")
-        side.setFixedWidth(232)
+        side.setFixedWidth(SIDE_W)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 18, 14, 18)
         sl.setSpacing(4)
@@ -84,6 +85,8 @@ class MainWindow(QMainWindow):
             b = button("  " + t(key), "Nav", ic)
             b.setIconSize(QSize(22, 22))
             b.setCheckable(True)
+            b.setToolTip(t(key))          # tor ustunda (faqat belgilar) bo'lim nomi shu yerda
+            b.setProperty("nav_text", "  " + t(key))
             self.nav.addButton(b, idx)
             self.nav_btns[idx] = b
             sl.addWidget(b)
@@ -171,7 +174,9 @@ class MainWindow(QMainWindow):
         rl.setSpacing(0)
         rl.addLayout(mid, 1)
         rl.addWidget(self.player)
-        self.sidebar = Sidebar(side, root, self.settings, 232, self)
+        self.sidebar = Sidebar(side, root, self.settings, SIDE_W, self, rail=RAIL_W)
+        self.sidebar.changed.connect(self._sidebar_mode)
+        self._sidebar_mode(self.sidebar.open)
         self.btn_menu.clicked.connect(self.sidebar.toggle)
         self.toast_w = Toast(root)
         self.grips = ResizeGrips(self)
@@ -511,7 +516,22 @@ class MainWindow(QMainWindow):
         if running:
             left = sum(1 for b in running for it in b.items if it.status in ("wait", "run", "net"))
             txt += f"  ({left})"
-        self.nav_btns[DOWNLOADS].setText(txt)
+        b = self.nav_btns[DOWNLOADS]
+        b.setProperty("nav_text", txt)
+        b.setToolTip(txt.strip())
+        if self.sidebar.open:
+            b.setText(txt)
+
+    def _sidebar_mode(self, open_: bool):
+        """Yon panel: ochiq - belgi + nom; yig'ilgan - tor ustunda faqat belgilar (nom maslahatda)."""
+        for b in self.nav_btns.values():
+            b.setText(b.property("nav_text") if open_ else "")
+            if b.property("rail") != (not open_):
+                b.setProperty("rail", not open_)
+                b.style().unpolish(b)
+                b.style().polish(b)
+        self.logo_text.setVisible(open_)
+        self.side_info.setVisible(open_)
 
     def _batch_finished(self, bid):
         b = self.manager.get(bid)

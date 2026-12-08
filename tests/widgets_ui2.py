@@ -142,3 +142,40 @@ def test_hidden_player_page_has_no_popups(qapp, tmp_path):
     page.deleteLater()
     _pump(qapp, 0.2)
 
+
+
+# ---------------------------------------------------------------- yon panel: tor ustun (faqat belgilar)
+class _S(dict):
+    def get(self, k, d=None):
+        return super().get(k, d)
+
+    def set(self, k, v):
+        self[k] = v
+
+
+def test_sidebar_rail(qapp):
+    from PySide6.QtWidgets import QHBoxLayout, QWidget
+    from ui.sidebar import Sidebar
+    root = QWidget()
+    root.resize(800, 500)
+    lay = QHBoxLayout(root)
+    side = QWidget()
+    lay.addWidget(side)
+    lay.addWidget(QWidget(), 1)
+    st = _S(sidebar_open=False)          # oldingi ochilishda yig'ilgan edi - tor ustun bilan ochiladi
+    sb = Sidebar(side, root, st, 232, rail=72)
+    modes = []
+    sb.changed.connect(modes.append)
+    root.show()
+    qapp.processEvents()
+    assert side.isVisible() and side.width() == 72 and not sb.edge.isVisible()
+    sb.toggle()
+    assert _wait(qapp, lambda: side.width() == 232, 3) and st["sidebar_open"] is True and modes == [True]
+    sb.toggle()
+    assert _wait(qapp, lambda: side.width() == 72, 3) and st["sidebar_open"] is False
+    _pump(qapp, 0.3)
+    assert side.isVisible() and side.width() == 72      # animatsiya tugagach ham yashirilmaydi
+    sb.set_widths(300, 90)                              # masshtab o'zgardi
+    assert side.width() == 90 and sb.current_width() == 90
+    assert sb.wheel(200, 0, now=1.0) and sb.open
+    root.close()
