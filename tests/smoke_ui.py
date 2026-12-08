@@ -214,9 +214,42 @@ check(len(win.home.panel.model.rows) == 40 and "trend" in win.home.src.text().lo
       and win.home.h1.text().startswith(_t0("trend_songs")), "Trenddagi qo'shiqlar: 40 ta (RU, explore)")
 check(ctx.settings.get("home_top") == 0, "Trenddagi: tanlov saqlanadi")
 shot("02b_home_trend")
+# "Ko'proq ko'rsatish": faqat trendda, ro'yxat oxirida; har bosishda +20, dublikatsiz
+from PySide6.QtTest import QTest as _QT  # noqa: E402
+from PySide6.QtCore import QPoint as _QP  # noqa: E402
+_m = win.home.panel.model
+_v = win.home.panel.view
+check(_m.footer == "more" and _m.rowCount() == len(_m.rows) + 1, "Trend: ro'yxat oxirida 'Ko'proq ko'rsatish'")
+for _k in range(3):
+    _n0 = len(_m.rows)
+    _v.scrollToBottom()
+    pump(50)
+    _fi = _m.index(len(_m.rows))
+    _fr = win.home.panel.delegate.footer_rect(_v.visualRect(_fi))
+    _QT.mouseClick(_v.viewport(), Qt.MouseButton.LeftButton, pos=_fr.center())
+    pump(30)
+    if _k == 0:
+        check(_m.footer == "loading", "Trend: bosilganda yuklanish holati")
+    wait(lambda: len(_m.rows) >= _n0 + 20 and _m.footer == "more", 10, "trend more")
+    _ids = [x.video_id for x in _m.rows]
+    check(len(_m.rows) == _n0 + 20 and len(set(_ids)) == len(_ids) and _m.rowCount() == len(_m.rows) + 1,
+          f"Trend: 'Ko'proq' +20 qo'shiq, dublikatsiz, tugma yana oxirida ({len(_m.rows)})")
+shot("02c_home_trend_more")
+_FY = __import__("fake_ytm").FakeYTMusic
+_FY.fail = RuntimeError("timeout")
+_n0 = len(_m.rows)
+ctx.ytm._more.clear()
+win.home.more()
+wait(lambda: _m.footer != "loading", 10, "trend more err")
+check(_m.footer == "error" and len(_m.rows) == _n0, "Trend: 'Ko'proq' xatosi ko'rsatiladi, tugma qoladi")
+_FY.fail = None
+win.home.more()
+wait(lambda: _m.footer == "more" and len(_m.rows) > _n0, 10, "trend more retry")
+check(len(_m.rows) > _n0, "Trend: xatodan keyin qayta bosish ishlaydi")
 [b for b in win.home.tgroup.buttons() if b.property("n") == 100][0].click()
 wait(lambda: "Top 100" in win.home.h1.text() and win.home.panel.model.rows, name="top100")
 check("Top 100" in win.home.h1.text() and len(win.home.panel.model.rows) <= 100, "Top 100 tugmasi ishlaydi")
+check(_m.footer == "" and _m.rowCount() == len(_m.rows), "Top 100: 'Ko'proq ko'rsatish' yo'q")
 t10.click()
 wait(lambda: 0 < len(win.home.panel.model.rows) <= 10, name="top10 again")
 check(win.btn_report.isVisible() and win.btn_quit.isVisible(), "Yuqori panel: 'Muammo haqida xabar' va 'Chiqish'")
@@ -1062,7 +1095,7 @@ check(set(_cl.spots) == {"cache", "web", "partial", "update", "temp"} and _cl.sp
       and _cl.clean_rows["partial"]["btn"].isEnabled() and "partial" in _cl.clean_rows["partial"]["path"].text()
       and _cl.clean_rows["partial"]["size"].text() != _t("clean_scanning"),
       "Tozalash: papka, hajm va o'chirish tugmasi ko'rsatildi")
-_cl.scroll.ensureWidgetVisible(_cl.btn_clean_all, 50, 50)
+_cl.show_tab("clean")
 pump(100)
 shot("46_settings_clean")
 _cl.spots = {}
@@ -1078,7 +1111,7 @@ check(_cl.cb_adblock.isChecked() and _cl.cb_sb.isChecked() and _web._cfg["adbloc
       and _web._cfg["categories"] == ["sponsor", "selfpromo", "interaction", "music_offtopic"]
       and _cl.sb_cbs["music_offtopic"].isChecked() and not _cl.sb_cbs["intro"].isChecked(),
       "Sozlamalar: reklama bloklash va SponsorBlock standart yoqiq (musiqasiz qismlar bilan)")
-_cl.scroll.ensureWidgetVisible(_cl.cb_adblock, 50, 30)
+_cl.show_tab("web")
 shot("48_settings_web")
 _cl.sb_cbs["intro"].setChecked(True)
 check("intro" in ctx.settings.get("sb_categories") and "intro" in _web._cfg["categories"], "Sozlamalar: SponsorBlock turi tanlandi")
@@ -1283,6 +1316,43 @@ check(win.isVisible() and not win.bg.active and win.youtube.timer.isActive(), "F
 if _yv is not None:
     check(_yv.page().lifecycleState() == _LS.Active, "Fon: YouTube sahifasi yana faol")
 win.show_page(HOME)
+
+# ---------------- Moslashuvchan oyna (UI-2): har o'lchamda hammasi ko'rinadi, sahifa aylanmaydi
+import layout_check as _LC  # noqa: E402
+from ui import scale as _scl  # noqa: E402
+from ui.settings_page import TABS as _STABS  # noqa: E402
+_scales = {}
+for _w, _h in ((2560, 1440), (800, 550), (1920, 1080), (1280, 800)):
+    win.showNormal()
+    win.resize(_w, _h)
+    pump(400)
+    _scales[_w] = _scl.factor()
+    _bad = []
+    for _idx in (HOME, DOWNLOADS, LINKS, SETTINGS):
+        win.show_page(_idx)
+        for _tab in (_STABS if _idx == SETTINGS else (None,)):
+            if _tab:
+                win.settings_page.show_tab(_tab)
+            pump(120)
+            _bad += [f"{_idx}/{_tab}: {x}" for x in _LC.problems(win, win.stack.currentWidget())]
+    win.grab().save(os.path.join(SHOTS, f"60_adaptive_{_w}.png"))
+    check(win.size().width() == _w and not _bad, f"Moslashuvchan oyna {_w}x{_h} (masshtab {_scl.factor()}): "
+          + ("hammasi joyida" if not _bad else "; ".join(_bad[:4])))
+check(_scales[800] == _scl.MIN_SCALE and _scales[800] < _scales[1280] < _scales[1920] < _scales[2560],
+      f"Moslashuvchan oyna: kattalashganda masshtab o'sadi {_scales}")
+win.resize(800, 550)
+pump(400)
+win.show_page(HOME)
+pump(100)
+_rows_small = win.home.panel.view.viewport().height()
+win.sidebar.set_open(False, animate=False)
+pump(400)
+check(not _LC.problems(win, win.home) and win.side.width() == win.sidebar.rail,
+      "Moslashuvchan oyna: 800x550 da yon panel yig'ilgan holda ham joyida")
+win.sidebar.set_open(True, animate=False)
+win.resize(1366, 860)
+pump(400)
+check(win.home.panel.view.viewport().height() > _rows_small, "Moslashuvchan oyna: katta oynada ro'yxatga ko'proq joy")
 
 import ui.main_window as _mwm  # noqa: E402
 _mwm.ask = lambda *a: True   # yuklashlar bo'lsa so'raladi - sinovda "Ha"

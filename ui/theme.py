@@ -98,6 +98,15 @@ class ThemeManager(QObject):
         self.settings.set("theme", "light" if self.is_dark() else "dark")
         self.apply()
 
+    def set_scale(self, f: float) -> bool:
+        """Moslashuvchan oyna: masshtab o'zgarsa uslublar qayta qo'llanadi. Qaytaradi: o'zgardimi."""
+        from . import scale
+        if not scale.set_factor(f):
+            return False
+        self.app.setStyleSheet(qss(C))
+        self.changed.emit()
+        return True
+
     def set_mode(self, mode: str):
         self.settings.set("theme", mode)
         self.apply()
@@ -131,6 +140,14 @@ class ThemeManager(QObject):
 
 
 def qss(c: dict) -> str:
+    """Uslublar jadvali joriy masshtabda (ui/scale.py): barcha "Npx" o'lchamlar masshtabga ko'paytiriladi
+    (1px chiziqlar o'zgarmaydi)."""
+    from .scale import px
+    return re.sub(r"(?<![\w.#])(\d+(?:\.\d+)?)px",
+                  lambda m: f"{m.group(1) if float(m.group(1)) <= 1 else px(float(m.group(1)))}px", _qss(c))
+
+
+def _qss(c: dict) -> str:
     img = _indicator_images(c)
     return f"""
 * {{ font-family: "{ui_font_family()}"; font-size: 14px; color: {c['text']}; }}

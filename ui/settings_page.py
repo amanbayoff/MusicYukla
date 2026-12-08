@@ -4,8 +4,8 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit,
-                               QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
+                               QHBoxLayout, QLineEdit, QSpinBox, QVBoxLayout, QWidget)
 
 from app.errors import friendly
 from app.i18n import t
@@ -14,23 +14,63 @@ from app import updater
 
 from .async_util import run_async
 from .pages import ScrollPage
+from .scale import px
 from .theme import C
-from .widgets import button, hsep, label
+from .widgets import CurrentStack, ElideLabel, button, label
+
+# Sozlamalar bo'limlari (yorliqlar): sahifa aylanmaydi - har bo'lim oynaga sig'adi
+TABS = ("general", "download", "account", "web", "update", "clean")
+
+
+def _form() -> QFormLayout:
+    f = QFormLayout()
+    f.setHorizontalSpacing(28)
+    f.setVerticalSpacing(14)
+    f.setContentsMargins(0, 0, 0, 0)
+    f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)    # tor oynada maydon nom ostiga tushadi
+    return f
 
 
 class SettingsPage(ScrollPage):
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, with_actions=False, parent=parent)
         s = ctx.settings
-        self.lay.addWidget(label(t("nav_settings"), "H1"))
+        # bo'limlar yorliqlari (sahifa sarlavhasi o'rnida - balandlik tejaladi)
+        self.tab_grp = QButtonGroup(self)
+        self.tab_btns: dict[str, object] = {}
+        trow = QHBoxLayout()
+        trow.setSpacing(8)
+        for i, key in enumerate(TABS):
+            b = button(t("st_tab_" + key), "Chip")
+            b.setCheckable(True)
+            self.tab_grp.addButton(b, i)
+            self.tab_btns[key] = b
+            trow.addWidget(b)
+        trow.addStretch(1)
+        self.lay.addLayout(trow)
+        self.tabs = CurrentStack()
+        self.lay.addWidget(self.tabs, 1)
+        self.tab_lays: dict[str, QVBoxLayout] = {}
+        for key in TABS:
+            w = QWidget()
+            w.setObjectName("SettingsTab_" + key)
+            v = QVBoxLayout(w)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(12)
+            self.tab_lays[key] = v
+            self.tabs.addWidget(w)
+        self.tab_grp.idClicked.connect(self.show_tab)
 
-        form = QFormLayout()
-        form.setHorizontalSpacing(28)
-        form.setVerticalSpacing(14)
+        form = _form()          # "Yuklash"
+        gform = _form()         # "Umumiy"
+        aform = _form()         # "Hisob"
+        wform = _form()         # "Brauzer"
+        self.forms = (form, gform, aform, wform)
 
         self.ed_dir = QLineEdit(ctx.manager.out_dir())
         self.ed_dir.setReadOnly(True)
-        self.ed_dir.setMinimumWidth(420)
+        self.ed_dir.setMinimumWidth(80)
         btn_dir = button(t("s_choose"), None, "folder")
         btn_dir.clicked.connect(self._choose_dir)
         row = QHBoxLayout()
@@ -43,7 +83,7 @@ class SettingsPage(ScrollPage):
         self.cmb_lang.addItem("Русский", "ru")
         self.cmb_lang.setCurrentIndex(0 if s.get("language") == "uz" else 1)
         self.cmb_lang.currentIndexChanged.connect(self._lang)
-        form.addRow(t("s_language"), self.cmb_lang)
+        gform.addRow(t("s_language"), self.cmb_lang)
 
         self.cmb_theme = QComboBox()
         for key in ("system", "dark", "light"):
@@ -51,7 +91,7 @@ class SettingsPage(ScrollPage):
         self.cmb_theme.setCurrentIndex(["system", "dark", "light"].index(s.get("theme")))
         self.cmb_theme.currentIndexChanged.connect(
             lambda i: ctx.theme.set_mode(self.cmb_theme.itemData(i)))
-        form.addRow(t("s_theme"), self.cmb_theme)
+        gform.addRow(t("s_theme"), self.cmb_theme)
 
         self.cmb_q = QComboBox()
         for q in (320, 256, 192, 128):
@@ -95,7 +135,7 @@ class SettingsPage(ScrollPage):
         abox.setSpacing(6)
         abox.addWidget(self.cmb_after)
         abox.addWidget(label(t("after_hint"), "Small", wrap=True))
-        form.addRow(t("s_after_all"), abox)
+        gform.addRow(t("s_after_all"), abox)
 
         self.sp_len = QSpinBox()
         self.sp_len.setRange(40, 200)
@@ -121,7 +161,7 @@ class SettingsPage(ScrollPage):
         ybox.addLayout(yrow)
         self.lbl_yt = label("", "Small", wrap=True)
         ybox.addWidget(self.lbl_yt)
-        form.addRow(t("s_yt_account"), ybox)
+        aform.addRow(t("s_yt_account"), ybox)
         if self.yt is not None:
             self.yt.changed.connect(self._yt_changed)
         self._yt_changed()
@@ -146,20 +186,21 @@ class SettingsPage(ScrollPage):
         cbox.addLayout(crow)
         self.lbl_cookies = label("", "Small", wrap=True)   # tanlov izohi va tekshiruv natijasi
         cbox.addWidget(self.lbl_cookies)
-        form.addRow(t("s_cookies"), cbox)
+        aform.addRow(t("s_cookies"), cbox)
         self._cookie_hint()
 
-        self._build_web(form)
+        self._build_web(wform, gform)
 
-        defaults = QVBoxLayout()
-        defaults.setSpacing(8)
-        for key, text in (("zip_default", t("make_zip")), ("numbering_default", t("numbering")),
+        defaults = QGridLayout()
+        defaults.setHorizontalSpacing(24)
+        defaults.setVerticalSpacing(8)
+        for i, (key, text) in enumerate((("zip_default", t("make_zip")), ("numbering_default", t("numbering")),
                           ("hide_versions_default", t("hide_versions")),
-                          ("translit_filenames", t("s_translit"))):
+                          ("translit_filenames", t("s_translit")))):
             cb = QCheckBox(text)
             cb.setChecked(bool(s.get(key)))
             cb.toggled.connect(lambda on, k=key: s.set(k, bool(on)))
-            defaults.addWidget(cb)
+            defaults.addWidget(cb, i // 2, i % 2)
         form.addRow(t("s_defaults"), defaults)
 
         # yuklashlar va dastur xatti-harakati (har biri standart qiymati bilan config.DEFAULTS da)
@@ -174,19 +215,28 @@ class SettingsPage(ScrollPage):
                 cb.setToolTip(t("s_background_hint"))
             behavior.addWidget(cb)
             self.cbs[key] = cb
-        form.addRow(t("s_behavior"), behavior)
+        gform.addRow(t("s_behavior"), behavior)
 
-        formw = QWidget()
-        formw.setLayout(form)
-        formw.setMaximumWidth(900)
-        self.lay.addWidget(formw)
-        self.lay.addWidget(hsep())
+        for key, f in (("download", form), ("general", gform), ("account", aform), ("web", wform)):
+            fw = QWidget()
+            fw.setLayout(f)
+            fw.setMaximumWidth(900)
+            self.tab_lays[key].addWidget(fw)
 
+        # "Yangilanish": ikki ustun - yt-dlp | dastur
+        ucols = QHBoxLayout()
+        ucols.setSpacing(36)
+        upd_l, upd_r = QVBoxLayout(), QVBoxLayout()
+        for c in (upd_l, upd_r):
+            c.setSpacing(10)
+            ucols.addLayout(c, 1)
+        self.tab_lays["update"].addLayout(ucols)
+        self.upd_cols = (ucols, upd_l, upd_r)
         # yt-dlp
-        self.lay.addWidget(label(t("s_ytdlp"), "H2"))
+        upd_l.addWidget(label(t("s_ytdlp"), "H2"))
         # versiya uchun yt_dlp paketini import qilish ~0.6 s: oyna ochilishini kutdirmasin, fonda o'qiladi
         self.lbl_ver = label(t("s_ytdlp_ver", v=f"… ({ctx.ytdlp_source})"), "Muted")
-        self.lay.addWidget(self.lbl_ver)
+        upd_l.addWidget(self.lbl_ver)
 
         def _ver(v, lbl=self.lbl_ver, src=ctx.ytdlp_source):
             try:
@@ -197,7 +247,7 @@ class SettingsPage(ScrollPage):
         # oyna chizilib, bosh sahifa yuklanishi boshlangandan keyin
         QTimer.singleShot(2000, lambda: run_async(updater.current_version, on_done=_ver))
         ff, js = find_tool("ffmpeg"), find_tool("deno")
-        self.lay.addWidget(label(t("s_tools", ff=t("found") if ff else t("missing"),
+        upd_l.addWidget(label(t("s_tools", ff=t("found") if ff else t("missing"),
                                    js=t("found") if js else t("missing")), "Small"))
         self.btn_upd = button(t("s_update"), "Primary", "download")
         self.btn_upd.clicked.connect(self.update_ytdlp)
@@ -214,24 +264,23 @@ class SettingsPage(ScrollPage):
         row2.addWidget(self.btn_upd)
         row2.addWidget(self.btn_restart)
         row2.addWidget(self.lbl_upd, 1)
-        self.lay.addLayout(row2)
-        self.lay.addWidget(cb_start)
-        self.lay.addWidget(hsep())
+        upd_l.addLayout(row2)
+        upd_l.addWidget(cb_start)
 
         # dastur yangilanishi (faqat o'zgargan fayllar yuklanadi)
-        self.lay.addWidget(label(t("s_app_update"), "H2"))
-        self.lay.addWidget(label(t("app_ver", v=APP_VERSION), "Muted"))
+        upd_r.addWidget(label(t("s_app_update"), "H2"))
+        upd_r.addWidget(label(t("app_ver", v=APP_VERSION), "Muted"))
         self.btn_app = button("", "Primary", "download")
         self.btn_app.clicked.connect(self._app_clicked)
         self.lbl_app = label("", "Muted", wrap=True)
         row3 = QHBoxLayout()
         row3.addWidget(self.btn_app)
         row3.addWidget(self.lbl_app, 1)
-        self.lay.addLayout(row3)
+        upd_r.addLayout(row3)
         cb_app = QCheckBox(t("app_check_auto"))
         cb_app.setChecked(bool(s.get("check_app_update")))
         cb_app.toggled.connect(lambda on: s.set("check_app_update", bool(on)))
-        self.lay.addWidget(cb_app)
+        upd_r.addWidget(cb_app)
         self.btn_about = button(t("about_btn"), None, "info")
         self.btn_about.clicked.connect(lambda: ctx.open_about())
         self.btn_news = button(t("news_btn"), None, "report")
@@ -240,20 +289,41 @@ class SettingsPage(ScrollPage):
         row4.addWidget(self.btn_about)
         row4.addWidget(self.btn_news)
         row4.addStretch(1)
-        self.lay.addLayout(row4)
+        upd_r.addLayout(row4)
         self.app_update = getattr(ctx.app_ctx, "app_update", None)
         if self.app_update is not None:
             self.app_update.changed.connect(self._app_changed)
         self._app_changed()
-        self.lay.addWidget(hsep())
-        self._build_clean()
-        self.lay.addWidget(hsep())
-        self.lay.addWidget(label(f"{APP_NAME} {APP_VERSION} · Python · PySide6 · yt-dlp · ytmusicapi · ffmpeg · mutagen",
-                                 "Small"))
-        self.lay.addStretch(1)
+        upd_l.addStretch(1)
+        upd_r.addStretch(1)
+        self.tab_lays["update"].addWidget(ElideLabel(
+            f"{APP_NAME} {APP_VERSION} · Python · PySide6 · yt-dlp · ytmusicapi · ffmpeg · mutagen", "Small"))
+        self._build_clean(self.tab_lays["clean"])
+        for v in self.tab_lays.values():
+            v.addStretch(1)
+        self.show_tab(0)
+
+    # ------------------------------------------------------------------ bo'limlar
+    def show_tab(self, i):
+        if isinstance(i, str):
+            i = TABS.index(i)
+        self.tabs.setCurrentIndex(i)
+        self.tab_grp.button(i).setChecked(True)
+
+    def current_tab(self) -> str:
+        return TABS[self.tabs.currentIndex()]
+
+    def apply_scale(self):
+        super().apply_scale()
+        for f in self.forms:
+            f.setHorizontalSpacing(px(28))
+            f.setVerticalSpacing(px(14))
+        for v in self.tab_lays.values():
+            v.setSpacing(px(12))
+        self.upd_cols[0].setSpacing(px(36))
 
     # ------------------------------------------------------------------ tozalash
-    def _build_web(self, form):
+    def _build_web(self, form, gform):
         """Ichki brauzer va pleer: reklama bloklash, SponsorBlock; xatolar jurnali."""
         from app.sponsorblock import CATEGORIES
         s = self.ctx.settings
@@ -302,7 +372,7 @@ class SettingsPage(ScrollPage):
         lbox.addLayout(lrow)
         self.lbl_log = label(t("log_hint"), "Small", wrap=True)
         lbox.addWidget(self.lbl_log)
-        form.addRow(t("s_log"), lbox)
+        gform.addRow(t("s_log"), lbox)
 
     def _web_opt(self, key: str, on: bool):
         self.ctx.settings.set(key, on)
@@ -331,17 +401,16 @@ class SettingsPage(ScrollPage):
         from .downloads_page import open_folder
         open_folder(path)
 
-    def _build_clean(self):
+    def _build_clean(self, lay):
         from app.cleanup import KEYS
-        self.lay.addWidget(label(t("s_clean"), "H2"))
-        self.lay.addWidget(label(t("clean_hint"), "Muted", wrap=True))
+        lay.addWidget(label(t("clean_hint"), "Muted", wrap=True))
         grid = QGridLayout()
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(10)
         self.clean_rows: dict[str, dict] = {}
         for r, key in enumerate(KEYS):
             name = label(t("clean_" + key))
-            path = label("", "Small", wrap=True)
+            path = ElideLabel("", "Small")       # uzun yo'l bir qatorda, "…" bilan
             path.setOpenExternalLinks(True)
             path.setToolTip(t("clean_open"))
             size = label(t("clean_scanning"), "Muted")
@@ -360,7 +429,7 @@ class SettingsPage(ScrollPage):
         gw = QWidget()
         gw.setLayout(grid)
         gw.setMaximumWidth(900)
-        self.lay.addWidget(gw)
+        lay.addWidget(gw)
         self.lbl_clean = label("", "Muted")
         self.btn_clean_refresh = button(t("clean_refresh"))
         self.btn_clean_refresh.clicked.connect(self.scan_clean)
@@ -374,7 +443,7 @@ class SettingsPage(ScrollPage):
         rw = QWidget()
         rw.setLayout(row)
         rw.setMaximumWidth(900)
-        self.lay.addWidget(rw)
+        lay.addWidget(rw)
         self.spots: dict = {}
         QTimer.singleShot(2500, self.scan_clean)   # oyna ochilishini sekinlashtirmasin
 
@@ -637,7 +706,8 @@ class SettingsPage(ScrollPage):
 
     def focus_cookies(self):
         """"YouTube'ga kirish" taklifidan kelinganda: hisob qatoriga o'tib, kirishni boshlaydi."""
-        self.scroll.ensureWidgetVisible(self.btn_yt, 50, 200)
+        self.show_tab("account")
+        self.btn_yt.setFocus()
         if self.yt is not None and self.yt.state != "running":
             self._yt_clicked()
 

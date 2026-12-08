@@ -13,9 +13,14 @@ from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_RUN, ST_SKIP, ST_WAIT, Tra
 from . import icons
 from .images import ImageLoader
 from .theme import C, qc
+from .scale import factor, px
 from .widgets import button, draw_image, label
 
-ROW_H = 64
+
+def row_h() -> int:
+    return px(ROW_H)
+
+ROW_H = 64            # asosiy (1.0 masshtabdagi) qator balandligi; haqiqiysi - row_h()
 TrackRole = Qt.ItemDataRole.UserRole + 1
 
 
@@ -30,14 +35,17 @@ class TrackModel(QAbstractListModel):
         self.album_filter: str = ""
         self._index: dict[str, list[int]] = {}
         self._thumb_rows: dict[str, list[int]] = {}
+        # ro'yxat oxiridagi "Ko'proq ko'rsatish" qatori: "" (yo'q) | "more" | "loading" | "error"
+        self.footer = ""
+        self.footer_msg = ""
         ImageLoader.instance().loaded.connect(self._img_loaded)
 
     # ---------------------------------------------------------------- Qt
     def rowCount(self, parent=QModelIndex()):
-        return 0 if parent.isValid() else len(self.rows)
+        return 0 if parent.isValid() else len(self.rows) + (1 if self.footer else 0)
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid():
+        if not index.isValid() or index.row() >= len(self.rows):
             return None
         tr = self.rows[index.row()]
         if role == TrackRole:
@@ -51,6 +59,40 @@ class TrackModel(QAbstractListModel):
         self.all = list(tracks)
         self._refilter()
 
+    def set_footer(self, state: str, msg: str = ""):
+        """Ro'yxat oxiridagi tugma qatori (trend "Ko'proq ko'rsatish")."""
+        had = bool(self.footer)
+        self.footer, self.footer_msg = state, msg
+        n = len(self.rows)
+        if had and not state:
+            self.beginRemoveRows(QModelIndex(), n, n)
+            self.endRemoveRows()
+        elif state and not had:
+            self.beginInsertRows(QModelIndex(), n, n)
+            self.endInsertRows()
+        elif state:
+            idx = self.index(n)
+            self.dataChanged.emit(idx, idx)
+
+    def append_tracks(self, tracks: list[Track]):
+        """Oxiriga qo'shish (ro'yxat qayta qurilmaydi - aylantirish joyi saqlanadi)."""
+        seen = {tr.video_id for tr in self.all}
+        new = [tr for tr in tracks if tr.video_id not in seen]
+        self.all.extend(new)
+        rows = [tr for tr in new if not (self.hide_versions and tr.version)
+                and not (self.album_filter and tr.album_id != self.album_filter)]
+        if not rows:
+            return 0
+        n = len(self.rows)
+        self.beginInsertRows(QModelIndex(), n, n + len(rows) - 1)
+        self.rows = self.rows + rows
+        for i, tr in enumerate(rows, n):
+            self._index.setdefault(tr.video_id, []).append(i)
+            self._thumb_rows.setdefault(tr.thumb, []).append(i)
+        self.endInsertRows()
+        self.selection_changed.emit(self.checked_count())
+        return len(rows)
+
     def set_hide_versions(self, on: bool):
         self.hide_versions = on
         self._refilter()
@@ -61,6 +103,8 @@ class TrackModel(QAbstractListModel):
 
     def _refilter(self):
         self.beginResetModel()
+        if not self.all:
+            self.footer = ""
         rows = self.all
         if self.hide_versions:
             for tr in rows:
@@ -69,7 +113,7 @@ class TrackModel(QAbstractListModel):
             rows = [tr for tr in rows if not tr.version]
         if self.album_filter:
             rows = [tr for tr in rows if tr.album_id == self.album_filter]
-        self.rows = rows
+        self.rows = list(rows)      # all bilan bir obyekt bo'lmasin (append_tracks)
         self._index.clear()
         self._thumb_rows.clear()
         for i, tr in enumerate(rows):
@@ -114,6 +158,7 @@ class TrackModel(QAbstractListModel):
 
 
 class TrackDelegate(QStyledItemDelegate):
+    more = Signal()             # "Ko'proq ko'rsatish" bosildi
     toggled = Signal(int)
     play = Signal(object)
     download = Signal(object)
@@ -123,37 +168,83 @@ class TrackDelegate(QStyledItemDelegate):
         super().__init__(view)
         self.view = view
         self.ctx = ctx  # state(video_id), is_downloaded(track), playing_id()
+        self._font_f = 0.0
+        self._fonts()
+
+    def _fonts(self):
+        """Shriftlar joriy masshtabda (masshtab o'zgarsa qayta yaratiladi)."""
+        if self._font_f == factor():
+            return
+        self._font_f = factor()
         self.f_title = QFont()
-        self.f_title.setPixelSize(14)
+        self.f_title.setPixelSize(px(14))
         self.f_title.setWeight(QFont.Weight.DemiBold)
         self.f_sub = QFont()
-        self.f_sub.setPixelSize(13)
+        self.f_sub.setPixelSize(px(13))
         self.f_badge = QFont()
-        self.f_badge.setPixelSize(10)
+        self.f_badge.setPixelSize(px(10))
         self.f_badge.setWeight(QFont.Weight.Bold)
 
     def sizeHint(self, option, index):
-        return QSize(option.rect.width(), ROW_H)
+        return QSize(option.rect.width(), row_h())
+
+    def footer_rect(self, rect: QRect) -> QRect:
+        h = px(38)
+        w = min(rect.width() - px(16), max(px(220), QFontMetrics(self.f_title).horizontalAdvance(
+            self.footer_text()) + px(48)))
+        return QRect(rect.center().x() - w // 2, rect.center().y() - h // 2, w, h)
+
+    def footer_text(self) -> str:
+        m = self.view.model()
+        if m.footer == "loading":
+            return t("more_loading")
+        if m.footer == "error":
+            return t("more_err", e=m.footer_msg)
+        return t("more_btn")
+
+    def paint_footer(self, p: QPainter, option):
+        self._fonts()
+        m = self.view.model()
+        r = self.footer_rect(option.rect)
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hover = bool(option.state & QStyle.StateFlag.State_MouseOver) and m.footer != "loading"
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(qc("chip_hover" if hover else "chip"))
+        p.drawRoundedRect(QRectF(r), r.height() / 2, r.height() / 2)
+        p.setFont(self.f_title)
+        p.setPen(QColor(C["err"] if m.footer == "error" else C["text2"] if m.footer == "loading" else C["text"]))
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter,
+                   QFontMetrics(self.f_title).elidedText(self.footer_text(), Qt.TextElideMode.ElideRight,
+                                                         r.width() - px(16)))
+        p.restore()
 
     @staticmethod
     def regions(rect: QRect) -> dict:
         cy = rect.center().y()
-        x = rect.left() + 12
-        r = {"check": QRect(x, cy - 10, 20, 20), "cover": QRect(x + 34, rect.top() + 8, 48, 48)}
-        right = rect.right() - 8
-        r["more"] = QRect(right - 36, cy - 18, 36, 36)
-        r["dl"] = QRect(right - 76, cy - 18, 36, 36)
-        r["play"] = QRect(right - 116, cy - 18, 36, 36)
-        status_w = 170 if rect.width() > 760 else 120
-        r["status"] = QRect(right - 124 - status_w, rect.top(), status_w, rect.height())
-        tx = r["cover"].right() + 16
-        r["text"] = QRect(tx, rect.top() + 10, r["status"].left() - tx - 12, rect.height() - 20)
+        x = rect.left() + px(12)
+        cv = px(48)
+        r = {"check": QRect(x, cy - px(10), px(20), px(20)),
+             "cover": QRect(x + px(34), rect.top() + (rect.height() - cv) // 2, cv, cv)}
+        right = rect.right() - px(8)
+        b = px(36)
+        r["more"] = QRect(right - b, cy - b // 2, b, b)
+        r["dl"] = QRect(right - b * 2 - px(4), cy - b // 2, b, b)
+        r["play"] = QRect(right - b * 3 - px(8), cy - b // 2, b, b)
+        status_w = px(170) if rect.width() > px(760) else px(120) if rect.width() > px(560) else px(80)
+        r["status"] = QRect(r["play"].left() - px(8) - status_w, rect.top(), status_w, rect.height())
+        tx = r["cover"].right() + px(16)
+        r["text"] = QRect(tx, rect.top() + px(10), max(1, r["status"].left() - tx - px(12)),
+                          rect.height() - px(20))
         return r
 
     def paint(self, p: QPainter, option, index):
         tr: Track = index.data(TrackRole)
         if tr is None:
+            if index.row() == len(self.view.model().rows):
+                self.paint_footer(p, option)
             return
+        self._fonts()
         rect = option.rect
         rg = self.regions(rect)
         p.save()
@@ -184,7 +275,8 @@ class TrackDelegate(QStyledItemDelegate):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(0, 0, 0, 120))
             p.drawRoundedRect(QRectF(rg["cover"]), 4, 4)
-            p.drawPixmap(rg["cover"].adjusted(12, 12, -12, -12), icons.pixmap("play", "#ffffff", 24))
+            q = rg["cover"].width() // 4
+            p.drawPixmap(rg["cover"].adjusted(q, q, -q, -q), icons.pixmap("play", "#ffffff", px(24)))
 
         # badgelar
         badges = []
@@ -194,26 +286,28 @@ class TrackDelegate(QStyledItemDelegate):
             badges.append(t("badge_video"))
         badges += getattr(tr, "badges", [])
         fm_b = QFontMetrics(self.f_badge)
-        badges_w = sum(fm_b.horizontalAdvance(b) + 14 for b in badges)
+        badges_w = sum(fm_b.horizontalAdvance(b) + px(14) for b in badges)
 
         tx = rg["text"]
         fm_t = QFontMetrics(self.f_title)
-        title = fm_t.elidedText(tr.title, Qt.TextElideMode.ElideRight, max(40, tx.width() - badges_w))
+        if tx.width() - badges_w < px(60):
+            badges, badges_w = [], 0           # tor joy: nom muhimroq
+        title = fm_t.elidedText(tr.title, Qt.TextElideMode.ElideRight, max(px(20), tx.width() - badges_w))
         p.setFont(self.f_title)
         p.setPen(QColor(C["accent"] if playing else C["text"]))
-        title_rect = QRect(tx.left(), tx.top(), tx.width(), 22)
+        title_rect = QRect(tx.left(), tx.top(), tx.width(), px(22))
         p.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, title)
-        bx = tx.left() + fm_t.horizontalAdvance(title) + 8
+        bx = tx.left() + fm_t.horizontalAdvance(title) + px(8)
         p.setFont(self.f_badge)
         for b in badges:
-            w = fm_b.horizontalAdvance(b) + 10
-            br = QRectF(bx, tx.top() + 3, w, 16)
+            w = fm_b.horizontalAdvance(b) + px(10)
+            br = QRectF(bx, tx.top() + px(3), w, px(16))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qc("badge"))
             p.drawRoundedRect(br, 3, 3)
             p.setPen(qc("text2"))
             p.drawText(br, Qt.AlignmentFlag.AlignCenter, b)
-            bx += w + 4
+            bx += w + px(4)
 
         parts = [tr.artist_text]
         if tr.views:
@@ -225,7 +319,7 @@ class TrackDelegate(QStyledItemDelegate):
         p.setFont(self.f_sub)
         p.setPen(qc("text2"))
         fm_s = QFontMetrics(self.f_sub)
-        p.drawText(QRect(tx.left(), tx.top() + 23, tx.width(), 20),
+        p.drawText(QRect(tx.left(), tx.top() + px(23), tx.width(), px(20)),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    fm_s.elidedText(sub, Qt.TextElideMode.ElideRight, tx.width()))
 
@@ -254,16 +348,17 @@ class TrackDelegate(QStyledItemDelegate):
         if text:
             p.setFont(self.f_sub)
             p.setPen(QColor(col))
-            p.drawText(sr.adjusted(0, 0, 0, -8 if prog is not None else 0),
+            p.drawText(sr.adjusted(0, 0, 0, -px(8) if prog is not None else 0),
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                        fm_s.elidedText(text, Qt.TextElideMode.ElideRight, sr.width()))
         if prog is not None:
-            bar = QRectF(sr.right() - 110, sr.center().y() + 10, 110, 4)
+            bw = min(px(110), sr.width())
+            bar = QRectF(sr.right() - bw, sr.center().y() + px(10), bw, px(4))
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qc("chip_hover"))
             p.drawRoundedRect(bar, 2, 2)
             p.setBrush(qc("accent"))
-            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.02, prog), 4), 2, 2)
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.02, prog), px(4)), 2, 2)
 
         # tugmalar
         mp = self.view.viewport().mapFromGlobal(QCursor.pos()) if hover else QPoint(-1, -1)
@@ -274,7 +369,8 @@ class TrackDelegate(QStyledItemDelegate):
                 p.setBrush(qc("chip_hover"))
                 p.drawEllipse(QRectF(r))
             colr = C["text"] if (hover or key == "more") else C["text3"]
-            p.drawPixmap(r.adjusted(8, 8, -8, -8), icons.pixmap(name, colr, 20))
+            m = r.width() * 2 // 9
+            p.drawPixmap(r.adjusted(m, m, -m, -m), icons.pixmap(name, colr, px(20)))
         p.restore()
 
     def editorEvent(self, event, model, option, index):
@@ -285,6 +381,12 @@ class TrackDelegate(QStyledItemDelegate):
         if event.button() not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
             return False
         tr: Track = index.data(TrackRole)
+        if tr is None:                      # "Ko'proq ko'rsatish" qatori
+            if (et == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton
+                    and model.footer in ("more", "error")
+                    and self.footer_rect(option.rect).contains(event.position().toPoint())):
+                self.more.emit()
+            return True
         rg = self.regions(option.rect)
         pos = event.position().toPoint()
         if et == QEvent.Type.MouseButtonPress:
@@ -330,7 +432,9 @@ class TrackDelegate(QStyledItemDelegate):
 
 
 class TrackListView(QListView):
-    """Sahifa bilan birga aylanadi: balandligi qatorlar soniga teng, o'z scrollbar'i yo'q."""
+    """Qo'shiqlar ro'yxati o'z ichida aylanadi (sahifa aylanmaydi: moslashuvchan oyna)."""
+
+    MIN_ROWS = 1.5
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -338,24 +442,19 @@ class TrackListView(QListView):
         self.setMouseTracking(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.apply_scale()
 
-    def setModel(self, model):
-        super().setModel(model)
-        model.modelReset.connect(self._fit)
-        model.rowsInserted.connect(self._fit)
-        model.rowsRemoved.connect(self._fit)
-        self._fit()
-
-    def _fit(self, *_):
-        n = self.model().rowCount() if self.model() else 0
-        self.setFixedHeight(max(1, n * ROW_H + 4))
-
-    def wheelEvent(self, e):
-        e.ignore()  # tashqi scroll aylansin
+    def apply_scale(self):
+        self.setMinimumHeight(int(row_h() * self.MIN_ROWS))
+        self.verticalScrollBar().setSingleStep(max(8, row_h() // 2))
+        if self.model() is not None:
+            self.doItemsLayout()       # bir xil qator balandligi keshlangan - qayta hisoblansin
+        self.viewport().update()
 
     def mouseMoveEvent(self, e):
         super().mouseMoveEvent(e)
@@ -372,6 +471,7 @@ class TrackPanel(QWidget):
     """Ro'yxat + yuqori panel (hammasini belgilash, belgini olib tashlash, remix/live filtri)."""
 
     play_requested = Signal(object, list)
+    more_requested = Signal()       # trend: "Ko'proq ko'rsatish"
     download_requested = Signal(list, object)    # tracks, force(None=sozlamadan)
     artist_requested = Signal(str, str)
     selection_changed = Signal(int)
@@ -406,20 +506,26 @@ class TrackPanel(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
         lay.addLayout(top)
-        lay.addWidget(self.view)
+        lay.addWidget(self.view, 1)
 
         self.btn_all.clicked.connect(lambda: self.model.set_all_checked(True))
         self.btn_none.clicked.connect(lambda: self.model.set_all_checked(False))
         self.cb_hide.toggled.connect(self.model.set_hide_versions)
         self.model.selection_changed.connect(self.selection_changed)
         self.model.modelReset.connect(self._update_info)
+        self.model.rowsInserted.connect(self._update_info)
         self.delegate.toggled.connect(self.model.toggle)
+        self.delegate.more.connect(self.more_requested)
         self.delegate.play.connect(lambda tr: self.play_requested.emit(tr, list(self.model.rows)))
         self.delegate.download.connect(lambda tr: self.download_requested.emit([tr], None))
         self.delegate.menu.connect(self._menu)
 
     def set_tracks(self, tracks: list[Track]):
         self.model.set_tracks(tracks)
+
+    def apply_scale(self):
+        self.view.apply_scale()
+        self.layout().setSpacing(px(10))
 
     def _update_info(self):
         n_all, n = len(self.model.all), len(self.model.rows)
@@ -498,10 +604,20 @@ class ActionBar(QFrame):
         self.btn_all.clicked.connect(self._all)
         self.set_count(0)
 
+    def apply_scale(self):
+        self.layout().setContentsMargins(px(24), px(10), px(24), px(10))
+        self.layout().setSpacing(px(8))
+        self.row1.setSpacing(px(16))
+        self.opts.layout().setSpacing(px(16))
+        self._relayout()
+
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        self._relayout()
+
+    def _relayout(self):
         need = (self.count.sizeHint().width() + self.opts.sizeHint().width() + self.btn_all.sizeHint().width()
-                + self.btn_sel.sizeHint().width() + 48 + 16 * 4 + 40)
+                + self.btn_sel.sizeHint().width() + px(48 + 16 * 4 + 40))
         two = self.width() < need
         if two != self._two_rows:
             self._two_rows = two
@@ -520,6 +636,7 @@ class ActionBar(QFrame):
         self.panel = panel
         panel.selection_changed.connect(self.set_count)
         panel.model.modelReset.connect(lambda: self.set_count(panel.model.checked_count()))
+        panel.model.rowsInserted.connect(lambda *_: self.set_count(panel.model.checked_count()))
         panel.download_requested.connect(self._single)
 
     def set_count(self, n: int):

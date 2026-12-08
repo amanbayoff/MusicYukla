@@ -25,6 +25,8 @@ _TREND_QUERIES = {
     "RU": ["Trending Russia", "Новинки {y}", "Хиты {y} новые", "Russia new songs {y}"],
 }
 TREND_N = 40
+MORE_N = 20                # "Ko'proq ko'rsatish": har bosishda shuncha yangi qo'shiq
+MORE_CALLS = 14            # bitta bosishda eng ko'pi bilan shuncha tarmoq so'rovi
 
 
 class YTM:
@@ -35,6 +37,7 @@ class YTM:
         self._factory = factory
         self._chart_cache: dict[tuple, tuple[float, dict]] = {}
         self._trend_cache: dict[tuple, tuple[float, dict]] = {}
+        self._more: dict[str, dict] = {}     # "Ko'proq ko'rsatish" holati (davlat bo'yicha)
 
     def api_at(self, country: str):
         """Shu davlat "joylashuvi" bilan YTMusic (get_explore uchun). Qo'llab-quvvatlanmasa - None."""
@@ -398,3 +401,101 @@ class YTM:
                     if len(result["tracks"]) >= n or tried >= 3:
                         return result
         return result
+
+    # ------------------------------------------------------------ trenddagi: "Ko'proq ko'rsatish"
+    def trending_more(self, country: str, shown: list[Track], n: int = MORE_N) -> dict:
+        """Ko'rsatilganlardan (shown) tashqari yana n ta trenddagi qo'shiq - dublikatsiz va tugamaydi.
+        Manbalar ketma-ket: trend playlistining davomi -> yangi kliplar -> trend qidiruvlari (playlistlar,
+        qo'shiqlar) -> chart -> o'xshash qo'shiqlar radiosi (ko'rsatilganlardan; cheksiz).
+        Qaytaradi: {tracks}. Hech narsa topilmasa UserError (tugma qoladi, qayta bosish mumkin)."""
+        st = self._more.setdefault(country, {"step": 0, "pool": [], "radio": 0})
+        ids = {tr.video_id for tr in shown}
+        keys = {tr.key for tr in shown}
+        out: list[Track] = []
+
+        def take():
+            while st["pool"] and len(out) < n:
+                tr = st["pool"].pop(0)
+                if tr.video_id in ids or tr.key in keys:
+                    continue
+                ids.add(tr.video_id)
+                keys.add(tr.key)
+                out.append(tr)
+
+        take()
+        steps = self._more_steps(country)
+        calls = 0
+        err = None
+        while len(out) < n and calls < MORE_CALLS:
+            calls += 1
+            try:
+                if st["step"] < len(steps):
+                    st["step"] += 1
+                    got = steps[st["step"] - 1]()
+                else:
+                    got = self._more_radio(st, shown + out)
+            except Exception as e:  # noqa: BLE001 - bitta manba ishlamasa keyingisi
+                err, got = e, []
+            st["pool"].extend(dedupe([x for x in got if x]))
+            take()
+        if not out:
+            if err is not None:
+                raise err
+            raise UserError(t("err_no_more"))
+        return {"tracks": out}
+
+    def _more_steps(self, country: str) -> list:
+        year = time.localtime().tm_year
+        steps = []
+
+        def explore_playlist():
+            api = self.api_at(country)
+            if api is None:
+                return []
+            ex = api.get_explore() or {}
+            pid = str((ex.get("trending") or {}).get("playlist") or "")
+            pid = pid[2:] if pid.startswith("VL") else pid
+            got = []
+            if pid:
+                pl = api.get_playlist(pid, limit=200)
+                got += [track_from_item(i, "trend") for i in pl.get("tracks") or []]
+            got += [track_from_item(i, "trend") for i in ex.get("new_videos") or []]
+            return got
+
+        steps.append(explore_playlist)
+        for q in _TREND_QUERIES.get(country, []):
+            q = q.format(y=year)
+
+            def playlists(q=q):
+                got = []
+                for flt in ("featured_playlists", "community_playlists"):
+                    try:
+                        found = self.api().search(q, filter=flt, limit=5)
+                    except Exception:  # noqa: BLE001
+                        continue
+                    for pl in found[:3]:
+                        pid = pl.get("browseId") or pl.get("playlistId")
+                        if not pid:
+                            continue
+                        try:
+                            data = self.api().get_playlist(pid, limit=100)
+                        except Exception:  # noqa: BLE001
+                            continue
+                        got += [track_from_item(i, "trend") for i in data.get("tracks") or []]
+                return got
+
+            def songs(q=q):
+                return [track_from_item(i, "trend") for i in self.api().search(q, filter="songs", limit=40) or []]
+
+            steps += [playlists, songs]
+        steps.append(lambda: list(self.charts(country, 100)["tracks"]))
+        return steps
+
+    def _more_radio(self, st: dict, seeds: list[Track]) -> list:
+        """Cheksiz manba: ko'rsatilgan qo'shiqlarning "radio"si (o'xshash qo'shiqlar), navbat bilan."""
+        if not seeds:
+            return []
+        seed = seeds[st["radio"] % len(seeds)]
+        st["radio"] += 1
+        data = self.api().get_watch_playlist(videoId=seed.video_id, radio=True, limit=50) or {}
+        return [track_from_item(i, "trend") for i in data.get("tracks") or []]

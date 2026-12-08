@@ -25,6 +25,11 @@ class Spinner(QWidget):
         self.timer.timeout.connect(self._tick)
         self.hide()
 
+    def set_size(self, size: int):
+        self._size = size
+        self.setFixedSize(size, size)
+        self.update()
+
     def start(self, percent: int = -1):
         self.percent = percent
         self.show()

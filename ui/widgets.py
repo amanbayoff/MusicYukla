@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPropertyAnimation, QRectF, Qt, QTimer
 from PySide6.QtGui import QLinearGradient, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMessageBox,
-                               QPushButton, QSizePolicy, QWidget)
+                               QPushButton, QSizePolicy, QStackedWidget, QWidget)
 
 from . import icons
 from .theme import C, qc
@@ -96,6 +96,81 @@ class Toast(QLabel):
         self._anim.setEndValue(0.0)
         self._anim.finished.connect(self.hide)
         self._anim.start()
+
+
+class CurrentStack(QStackedWidget):
+    """QStackedWidget, lekin minimal/afzal o'lcham faqat joriy sahifadan: yashirin sahifalar (masalan uzun
+    sozlamalar bo'limi) oynani kattalashtirmasin - moslashuvchan oyna (ui/scale.py)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.currentChanged.connect(lambda _i: self.updateGeometry())
+
+    def minimumSizeHint(self):
+        w = self.currentWidget()
+        return w.minimumSizeHint().expandedTo(w.minimumSize()) if w is not None else super().minimumSizeHint()
+
+    def sizeHint(self):
+        w = self.currentWidget()
+        return w.sizeHint() if w is not None else super().sizeHint()
+
+
+class ElideLabel(QLabel):
+    """Bir qatorli matn: joy yetmasa oxiri "…" bilan qisqaradi (oynani kengaytirib yubormaydi).
+    To'liq matn maslahatda (tooltip) ko'rinadi."""
+
+    def __init__(self, text: str = "", name: str | None = None, parent=None):
+        super().__init__(parent)
+        if name:
+            self.setObjectName(name)
+        self._full = ""
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(1)
+        self.setText(text)
+
+    def setText(self, text: str):
+        self._full = text or ""
+        super().setText(self._full)
+        self._elide()
+
+    def text(self) -> str:
+        return self._full
+
+    def full_text(self) -> str:
+        return self._full
+
+    def is_elided(self) -> bool:
+        return super().text() != self._full
+
+    def minimumSizeHint(self):
+        sh = super().minimumSizeHint()
+        sh.setWidth(1)
+        return sh
+
+    def sizeHint(self):
+        sh = super().sizeHint()
+        sh.setWidth(min(sh.width(), self.fontMetrics().horizontalAdvance(self._full) + 4))
+        return sh
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._elide()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        from PySide6.QtCore import QEvent
+        if e.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._elide()
+
+    def _elide(self):
+        w = max(1, self.width() - 2)
+        shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, w)
+        if shown != QLabel.text(self):
+            QLabel.setText(self, shown)
+        tip = self._full if shown != self._full else ""
+        if self.toolTip() != tip and (tip or self.property("elide_tip")):
+            self.setToolTip(tip)
+            self.setProperty("elide_tip", bool(tip))
 
 
 def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel:

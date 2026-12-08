@@ -5,7 +5,7 @@ import datetime
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QVBoxLayout, QWidget)
 
 from app.errors import friendly
 from app.i18n import t
@@ -14,33 +14,44 @@ from .async_util import run_async
 from .carousel import Carousel
 from .images import ImageLoader
 from .track_list import ActionBar, TrackPanel
-from .widgets import button, draw_image, label
+from .scale import px
+from .widgets import ElideLabel, button, draw_image, label
 
 
 class ScrollPage(QWidget):
-    """Butun sahifa aylanadi; pastda doimiy ActionBar."""
+    """Sahifa: aylanmaydi (moslashuvchan oyna - hammasi oynaga sig'adi, ui/scale.py); faqat uzun qo'shiq
+    ro'yxatlari o'z ichida aylanadi. Pastda doimiy ActionBar. (Nomi tarixiy: avval butun sahifa aylanardi.)"""
+
+    MARGINS = (36, 18, 36, 28)
+    SPACING = 18
 
     def __init__(self, ctx, with_actions: bool = True, parent=None):
         super().__init__(parent)
         self.ctx = ctx
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.body = QWidget()
         self.body.setObjectName("ScrollBody")
         self.lay = QVBoxLayout(self.body)
-        self.lay.setContentsMargins(36, 18, 36, 28)
-        self.lay.setSpacing(18)
-        self.scroll.setWidget(self.body)
-        self.scroll.verticalScrollBar().setSingleStep(40)
+        self.lay.setContentsMargins(*self.MARGINS)
+        self.lay.setSpacing(self.SPACING)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(self.scroll, 1)
+        outer.addWidget(self.body, 1)
         self.actions = None
         if with_actions:
             self.actions = ActionBar(ctx.settings)
             outer.addWidget(self.actions)
+
+    def apply_scale(self):
+        """Masshtab o'zgardi (MainWindow): chekkalar va oraliqlar."""
+        self.lay.setContentsMargins(*(px(m) for m in self.MARGINS))
+        self.lay.setSpacing(px(self.SPACING))
+        if self.actions:
+            self.actions.apply_scale()
+        for car in self.findChildren(Carousel):
+            car.relayout()
+        for panel in self.findChildren(TrackPanel):
+            panel.apply_scale()
 
     def make_panel(self, show_filter=True) -> TrackPanel:
         panel = TrackPanel(self.ctx, self.ctx.settings, show_filter=show_filter)
@@ -123,8 +134,8 @@ class HomePage(ScrollPage):
             chips.addWidget(b)
         self.lay.addLayout(chips)
 
-        self.h1 = label(t("top_songs"), "H1")
-        self.src = label("", "Muted")
+        self.h1 = ElideLabel(t("top_songs"), "H1")
+        self.src = ElideLabel("", "Muted")
         head = QVBoxLayout()
         head.setSpacing(2)
         head.addWidget(self.h1)
@@ -137,14 +148,18 @@ class HomePage(ScrollPage):
         self.artists.hide()
         self.lay.addWidget(self.artists)
         self.panel = self.make_panel()
-        self.lay.addWidget(self.panel)
-        self.lay.addStretch(1)
+        self.panel.more_requested.connect(self.more)
+        self.lay.addWidget(self.panel, 1)
         if self.actions:
             self.actions.download.connect(self._download)
 
         self.cgroup.buttonClicked.connect(self._country)
         self.tgroup.buttonClicked.connect(self._top)
         self.btn_retry.clicked.connect(self.load)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.artists.set_limit(int(self.height() * 0.17))   # kichik oynada ro'yxatga joy qolsin
 
     def _country(self, b):
         self.country = b.property("code")
@@ -182,7 +197,9 @@ class HomePage(ScrollPage):
         self.hide_status()
         for tr in res["tracks"]:
             tr.checked = False
-        self.panel.set_tracks(res["tracks"] if self.trend else res["tracks"][: self.top])
+        self.panel.set_tracks(list(res["tracks"]) if self.trend else res["tracks"][: self.top])
+        # faqat trenddagi: ro'yxat oxirida "Ko'proq ko'rsatish" (Top 10/50/100 - yo'q)
+        self.panel.model.set_footer("more" if self.trend and res["tracks"] else "")
         method = {"charts": t("method_charts"), "explore": t("method_explore")}.get(
             res["method"], t("method_trend_search") if self.trend else t("method_search"))
         self.src.setText(t("source", src=f"{res['source']} ({method})"))
@@ -192,6 +209,30 @@ class HomePage(ScrollPage):
         if req != self._req:
             return
         self.show_error(friendly(err))
+
+    # ------------------------------------------------------------ trend: "Ko'proq ko'rsatish"
+    def more(self):
+        model = self.panel.model
+        if not self.trend or model.footer == "loading":
+            return
+        req = self._req
+        model.set_footer("loading")
+        run_async(self.ctx.ytm.trending_more, self.country, list(model.all),
+                  on_done=lambda r, q=req: self._more_done(q, r),
+                  on_error=lambda e, q=req: self._more_failed(q, e))
+
+    def _more_done(self, req, res):
+        if req != self._req:
+            return
+        for tr in res["tracks"]:
+            tr.checked = False
+        self.panel.model.append_tracks(res["tracks"])
+        self.panel.model.set_footer("more")       # tugma yana ro'yxat oxirida
+
+    def _more_failed(self, req, err):
+        if req != self._req:
+            return
+        self.panel.model.set_footer("error", friendly(err))
 
     def _download(self, tracks, zip_, num, force):
         head = t("trend_songs") if self.trend else f"Top {self.top}"
@@ -205,7 +246,7 @@ class SearchPage(ScrollPage):
         super().__init__(ctx, parent=parent)
         self._req = 0
         self.query = ""
-        self.h1 = label(t("nav_search"), "H1")
+        self.h1 = ElideLabel(t("nav_search"), "H1")
         self.lay.addWidget(self.h1)
         self.lay.addLayout(self.status_row())
         self.status.setText(t("search_hint"))
@@ -217,8 +258,7 @@ class SearchPage(ScrollPage):
         self.songs_h.hide()
         self.lay.addWidget(self.songs_h)
         self.panel = self.make_panel()
-        self.lay.addWidget(self.panel)
-        self.lay.addStretch(1)
+        self.lay.addWidget(self.panel, 1)
         self.actions.download.connect(
             lambda tr, z, n, f: ctx.download(tr, self.query or t("nav_search"), z, n, f))
         self.btn_retry.clicked.connect(lambda: self.search(self.query))
@@ -247,7 +287,7 @@ class SearchPage(ScrollPage):
         self.artists.set_items(arts)
         self.songs_h.setVisible(bool(tracks))
         self.panel.set_tracks(tracks)
-        self.scroll.verticalScrollBar().setValue(0)
+        self.panel.view.scrollToTop()
 
     def _failed(self, req, err):
         if req != self._req:
@@ -257,11 +297,17 @@ class SearchPage(ScrollPage):
 
 # ====================================================================== Artist
 class ArtistHeader(QWidget):
+    BASE = 168
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.url = ""
-        self.setFixedSize(168, 168)
+        self.set_size(self.BASE)
         ImageLoader.instance().loaded.connect(self._loaded)
+
+    def set_size(self, n: int):
+        self.setFixedSize(n, n)
+        self.update()
 
     def set_url(self, url):
         self.url = url
@@ -273,7 +319,8 @@ class ArtistHeader(QWidget):
 
     def paintEvent(self, e):
         p = QPainter(self)
-        draw_image(p, QRectF(0, 0, 168, 168), ImageLoader.instance().get(self.url), circle=True,
+        n = self.width()
+        draw_image(p, QRectF(0, 0, n, n), ImageLoader.instance().get(self.url), circle=True,
                    placeholder="☺")
 
 
@@ -288,8 +335,8 @@ class ArtistPage(ScrollPage):
         self.lay.addWidget(self.btn_back, 0, Qt.AlignmentFlag.AlignLeft)
 
         self.photo = ArtistHeader()
-        self.h1 = label("", "H1")
-        self.sub = label("", "Muted")
+        self.h1 = ElideLabel("", "H1")
+        self.sub = ElideLabel("", "Muted")
         self.btn_dl_all = button(t("dl_all"), "Primary", "download")
         self.btn_dl_all.clicked.connect(lambda: self.actions._all())
         info = QVBoxLayout()
@@ -322,10 +369,15 @@ class ArtistPage(ScrollPage):
         songs_head.addStretch(1)
         self.lay.addLayout(songs_head)
         self.panel = self.make_panel()
-        self.lay.addWidget(self.panel)
-        self.lay.addStretch(1)
+        self.lay.addWidget(self.panel, 1)
         self.actions.download.connect(lambda tr, z, n, f: ctx.download(tr, self.name, z, n, f))
         self.btn_retry.clicked.connect(lambda: self.open(self.browse_id, self.name))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        # rasm va albomlar oyna balandligiga qarab: kichik oynada qo'shiqlar ro'yxatiga joy qolsin
+        self.photo.set_size(max(px(64), min(px(ArtistHeader.BASE), int(self.height() * 0.2))))
+        self.albums.set_limit(int(self.height() * 0.17))
 
     def open(self, browse_id: str, name: str = ""):
         self.browse_id, self.name = browse_id, name
@@ -339,7 +391,7 @@ class ArtistPage(ScrollPage):
         self.panel.set_tracks([])
         self.btn_dl_all.setEnabled(False)
         self.show_loading()
-        self.scroll.verticalScrollBar().setValue(0)
+        self.panel.view.scrollToTop()
         run_async(self.ctx.ytm.artist, browse_id,
                   on_done=lambda r, q=req: self._loaded(q, r),
                   on_error=lambda e, q=req: self._failed(q, e),

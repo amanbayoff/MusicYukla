@@ -104,6 +104,11 @@ class WindowButtons(QWidget):
         self.btn_max.clicked.connect(lambda: toggle_maximized(win))
         self.btn_close.clicked.connect(win.close)
 
+    def apply_scale(self):
+        from .scale import px
+        for b in (self.btn_min, self.btn_max, self.btn_close):
+            b.setFixedSize(px(46), px(34))
+
     def sync(self):
         maxed = self.win.isMaximized()
         self.btn_max.set_icon_name("win_restore" if maxed else "win_max")

@@ -15,16 +15,18 @@ from .async_util import run_async
 from .format_picker import FormatPicker
 from .pages import ScrollPage
 from .track_list import ActionBar, TrackPanel
-from .widgets import button, label
+from .scale import px
+from .widgets import ElideLabel, button, label
 
 
 class FlowLayout(QLayout):
     """Elementlarni qatorga sig'guncha joylab, keyingi qatorga o'tkazadi."""
 
-    def __init__(self, parent=None, spacing=8):
+    def __init__(self, parent=None, spacing=8, single_line: bool = False):
         super().__init__(parent)
         self._items = []
         self._sp = spacing
+        self.single_line = single_line     # sig'maganlari ko'rsatilmaydi (sahifa balandligi o'zgarmasin)
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item):
@@ -59,13 +61,25 @@ class FlowLayout(QLayout):
         s = QSize()
         for it in self._items:
             s = s.expandedTo(it.minimumSize())
+        if self.single_line:
+            s.setWidth(0)
         return s
+
+    def set_spacing(self, sp: int):
+        self._sp = sp
+        self.invalidate()
 
     def _do(self, rect, test):
         x, y, line_h = rect.x(), rect.y(), 0
+        hidden = False
         for it in self._items:
             hint = it.sizeHint()
             nx = x + hint.width() + self._sp
+            if self.single_line and (hidden or nx - self._sp > rect.right()):
+                hidden = True              # bir qatorga sig'maydi - yashiriladi (0 o'lcham)
+                if not test:
+                    it.setGeometry(QRect(rect.x(), rect.y(), 0, 0))
+                continue
             if nx - self._sp > rect.right() and line_h > 0:
                 x, y = rect.x(), y + line_h + self._sp
                 nx = x + hint.width() + self._sp
@@ -88,6 +102,8 @@ class MediaActionBar(ActionBar):
 
 
 class LinksPage(ScrollPage):
+    INPUT_H = 96
+
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, with_actions=False, parent=parent)
         self.actions = MediaActionBar(ctx.settings)
@@ -99,8 +115,9 @@ class LinksPage(ScrollPage):
         self.items: list = []
 
         self.lay.addWidget(label(t("links_title"), "H1"))
-        self.lay.addWidget(label(t("links_sub"), "Muted"))
-        flow = FlowLayout(spacing=8)
+        self.lay.addWidget(ElideLabel(t("links_sub"), "Muted"))
+        flow = FlowLayout(spacing=8, single_line=True)
+        self.flow = flow
         for name in media.PLATFORMS + ["…"]:
             chip = button(name, "Chip")
             chip.setCursor(Qt.CursorShape.ArrowCursor)
@@ -133,15 +150,22 @@ class LinksPage(ScrollPage):
         self.panel = TrackPanel(ctx, ctx.settings, show_filter=False)
         self.panel.play_requested.connect(ctx.play)
         self.actions.attach(self.panel)
-        self.lay.addWidget(self.panel)
-        self.lay.addStretch(1)
+        self.lay.addWidget(self.panel, 1)
 
+        self.in_col = col
         self.btn_paste.clicked.connect(self._paste)
+
         self.btn_analyze.clicked.connect(self.analyze)
         self.btn_clear.clicked.connect(self._clear)
         self.btn_retry.clicked.connect(self.analyze)
         self.actions.download.connect(self._download)
         QShortcut(QKeySequence("Ctrl+Return"), self.input, activated=self.analyze)
+
+    def apply_scale(self):
+        super().apply_scale()
+        self.input.setFixedHeight(px(self.INPUT_H))
+        self.flow.set_spacing(px(8))
+        self.in_col.setSpacing(px(8))
 
     def showEvent(self, e):
         super().showEvent(e)

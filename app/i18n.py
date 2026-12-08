@@ -457,6 +457,17 @@ STRINGS: dict[str, dict[str, str]] = {
     "s_auto_resume": {"uz": "Ochilganda tugallanmagan yuklashlarni davom ettirish", "ru": "Продолжать незавершённые загрузки при запуске"},
     "yes": {"uz": "Ha", "ru": "Да"},
     "no": {"uz": "Yo'q", "ru": "Нет"},
+    # UI-2: Sozlamalar bo'limlari, trend "Ko'proq", mini-pleer
+    "st_tab_general": {"uz": "Umumiy", "ru": "Общие"},
+    "st_tab_download": {"uz": "Yuklash", "ru": "Загрузка"},
+    "st_tab_account": {"uz": "Hisob", "ru": "Аккаунт"},
+    "st_tab_web": {"uz": "Brauzer", "ru": "Браузер"},
+    "st_tab_update": {"uz": "Yangilanish", "ru": "Обновления"},
+    "st_tab_clean": {"uz": "Tozalash", "ru": "Очистка"},
+    "more_btn": {"uz": "Ko'proq ko'rsatish", "ru": "Показать ещё"},
+    "more_loading": {"uz": "Yuklanmoqda…", "ru": "Загрузка…"},
+    "more_err": {"uz": "Yuklab bo'lmadi: {e}. Qayta bosing", "ru": "Не удалось загрузить: {e}. Нажмите ещё раз"},
+    "err_no_more": {"uz": "Yangi qo'shiq topilmadi", "ru": "Новых песен не найдено"},
 }
 
 

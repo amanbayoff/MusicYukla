@@ -6,14 +6,15 @@ import os
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QMessageBox,
-                               QStackedWidget, QVBoxLayout, QWidget)
+                               QVBoxLayout, QWidget)
 
 from app import media
 from app.i18n import t
 from app.paths import asset
 from app.media import Media
 
-from . import icons
+from . import icons, scale
+from .scale import px
 from .downloads_page import DownloadsPage
 from .sidebar import Sidebar
 from .links_page import LinksPage
@@ -24,7 +25,7 @@ from .web import BrowserPage
 from .theme import C
 from .titlebar import DragArea, ResizeGrips, WindowButtons, frameless_flags, round_corners
 from .update_bar import UpdateBar
-from .widgets import GradientBackground, Toast, ask, button, label, refresh_icons
+from .widgets import CurrentStack, GradientBackground, Toast, ask, button, label, refresh_icons
 
 HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, LINKS, YTMUSIC = range(8)
 WEB_PAGES = (YOUTUBE, YTMUSIC)
@@ -50,7 +51,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("YuklaPro")
         self.setWindowIcon(QIcon(asset("icon.png")))
         self.resize(1320, 860)
-        self.setMinimumSize(1000, 640)
+        self.setMinimumSize(scale.MIN_W, scale.MIN_H)   # moslashuvchan: kichik oynada hammasi kichrayadi
 
         root = GradientBackground()
         root.setObjectName("Root")
@@ -62,10 +63,12 @@ class MainWindow(QMainWindow):
         side.setFixedWidth(SIDE_W)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 18, 14, 18)
+        self.side_lay = sl
         sl.setSpacing(4)
         logo_w = DragArea()
         logo_row = QHBoxLayout(logo_w)
         logo_row.setContentsMargins(10, 0, 0, 18)
+        self.logo_row = logo_row
         self.logo_icon = label()
         logo = QPixmap(asset("icon_small.png")).scaled(
             60, 60, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
@@ -99,6 +102,7 @@ class MainWindow(QMainWindow):
         top.setObjectName("TopBar")
         tl = QHBoxLayout(top)
         tl.setContentsMargins(20, 14, 8, 6)
+        self.top_lay = tl
         self.search = QLineEdit()
         self.search.setObjectName("Search")
         self.search.setPlaceholderText(t("search_ph"))
@@ -135,7 +139,7 @@ class MainWindow(QMainWindow):
         tw.addLayout(wb)
 
         # ---- sahifalar
-        self.stack = QStackedWidget()
+        self.stack = CurrentStack()
         self.home = HomePage(self)
         self.search_page = SearchPage(self)
         self.artist = ArtistPage(self)
@@ -158,6 +162,7 @@ class MainWindow(QMainWindow):
         self.update_bar = UpdateBar()
         ub = QHBoxLayout()
         ub.setContentsMargins(36, 4, 24, 4)
+        self.ub_lay = ub
         ub.addWidget(self.update_bar)
         content.addLayout(ub)
         content.addWidget(self.stack, 1)
@@ -181,6 +186,11 @@ class MainWindow(QMainWindow):
         self.toast_w = Toast(root)
         self.grips = ResizeGrips(self)
         self._sync_frame()
+        # moslashuvchan oyna: o'lcham o'zgarishi tugagach (debounce) masshtab qayta hisoblanadi
+        self._scale_timer = QTimer(self)
+        self._scale_timer.setSingleShot(True)
+        self._scale_timer.setInterval(120)
+        self._scale_timer.timeout.connect(self._rescale)
 
         # ---- ulanishlar
         self.nav.idClicked.connect(self.show_page)
@@ -242,6 +252,7 @@ class MainWindow(QMainWindow):
             w.installEventFilter(self)
 
         self._theme_changed()
+        self._rescale(force=True)
         self.show_page(HOME)
         QTimer.singleShot(0, self.home.load)
 
@@ -452,6 +463,11 @@ class MainWindow(QMainWindow):
             self.youtube.pause()   # boshqa bo'limga o'tilsa video fonda o'ynab qolmasin
         # YouTube Music'dan chiqilsa qo'shiq o'ynayveradi (musiqa fonda tinglanadi)
         self.stack.setCurrentIndex(idx)
+        page = self.stack.currentWidget()
+        if getattr(page, "_scaled_at", None) != scale.factor():
+            page._scaled_at = scale.factor()     # yashirin paytda masshtab o'zgargan: joylashuv qayta hisoblansin
+            scale.invalidate(page)
+        self.stack.updateGeometry()
         if idx == ARTIST:
             nav_idx = self._back[-1][0] if self._back else SEARCH
         else:
@@ -657,6 +673,54 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.grips.update()
+        self._fit_top()
+        if hasattr(self, "_scale_timer"):
+            self._scale_timer.start()
+
+    # ------------------------------------------------------------ moslashuvchan oyna (ui/scale.py)
+    def _rescale(self, force: bool = False):
+        f = scale.compute(self.width(), self.height())
+        changed = self.theme.set_scale(f) if hasattr(self.theme, "set_scale") else scale.set_factor(f)
+        if changed or force:
+            self.apply_scale()
+
+    def apply_scale(self):
+        """Masshtab o'zgardi: o'lchamlari kodda berilgan joylar (kengliklar, belgilar, muqovalar) yangilanadi.
+        Shriftlar va QSS o'lchamlari ThemeManager.set_scale da."""
+        self.sidebar.set_widths(px(SIDE_W), px(RAIL_W))
+        self.side_lay.setContentsMargins(px(14), px(18), px(14), px(18))
+        self.side_lay.setSpacing(px(4))
+        self.logo_row.setContentsMargins(px(10), 0, 0, px(18))
+        n = px(30)
+        logo = QPixmap(asset("icon_small.png")).scaled(
+            n * 2, n * 2, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        logo.setDevicePixelRatio(2.0)
+        self.logo_icon.setPixmap(logo)
+        self.top_lay.setContentsMargins(px(20), px(14), px(8), px(6))
+        self.ub_lay.setContentsMargins(px(36), px(4), px(24), px(4))
+        self.search.setMaximumWidth(px(560))
+        self.search.setMinimumWidth(px(140))
+        self.win_btns.apply_scale()
+        self.player.apply_scale()
+        for i in range(self.stack.count()):
+            w = self.stack.widget(i)
+            if hasattr(w, "apply_scale"):
+                w.apply_scale()
+        scale.apply_icons(self.centralWidget())
+        scale.invalidate(self.centralWidget())
+        cur = self.stack.currentWidget()
+        if cur is not None:
+            cur._scaled_at = scale.factor()
+        self._fit_top()
+
+    def _fit_top(self):
+        """Tor oynada "Muammo haqida xabar" faqat belgi bo'lib qoladi (yuqori panel kesilmasin)."""
+        if not hasattr(self, "btn_report"):
+            return
+        wide = self.width() - self.side.width() >= px(900)
+        txt = "  " + t("report_btn") if wide else ""
+        if self.btn_report.text() != txt:
+            self.btn_report.setText(txt)
 
     def changeEvent(self, e):
         super().changeEvent(e)

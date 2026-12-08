@@ -315,8 +315,12 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
 (Windows'da), haqiqiy WinError 32 holati.
 
 ## UI-2 (foydalanuvchi tasdiqlagan bandlar; reliz - keyin, faqat foydalanuvchi aytganda)
-- [ ] 31. Moslashuvchan oyna, aylantirishsiz: masshtab (shrift/belgi/karta) oyna o'lchamidan, kartalar ustunlari,
+- [x] 31. Moslashuvchan oyna, aylantirishsiz: masshtab (shrift/belgi/karta) oyna o'lchamidan, kartalar ustunlari,
       matn "…" bilan qisqaradi; yon panel/sarlavha/pleer doim ko'rinadi. Faqat uzun qo'shiq ro'yxatlari aylanadi.
+      `ui\scale.py` (1280x800=1.0, 0.75..1.8, 0.05 qadam; min oyna 800x550), QSS px masshtabi, MainWindow
+      debounce 120 ms -> `apply_scale` (panel, belgilar, pleer, sahifalar). ScrollPage endi aylanmaydi, ro'yxat
+      o'zi aylanadi; Sozlamalar - 6 bo'lim (yorliq); Yuklashlar navbati - ro'yxat ichida; `ElideLabel`,
+      `CurrentStack`, karusel kartalari kenglikka to'liq. `tests\layout_check.py` + smoke 4 o'lchamda.
 - [x] 32. Yon panel yig'ilganda - faqat belgilar (tor ustun, maslahatlar), holat saqlanadi.
       `Sidebar(rail=RAIL_W)`: yig'ilganda 72 px ustun (yashirilmaydi), ustundan o'ngga surish ochadi;
       `MainWindow._sidebar_mode` - matnlar/logotip yashiriladi, QSS `Nav[rail=true]`. sidebar_open saqlanadi.
@@ -328,7 +332,9 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
 - [x] 34. Sozlamalar: kirilgan bo'lsa faqat "Chiqish", kirilmagan bo'lsa faqat "Kirish".
       `_yt_changed`: btn_yt/cmb_browser faqat kirilmaganda; kukilar manbai qo'lda o'zgarsa ham yangilanadi
       (`_login_source_changed` -> yt.changed). smoke: kirish/chiqish/qayta ochilish.
-- [ ] 35. Bosh sahifa: Trenddagi qo'shiqlar ostida "Ko'proq ko'rsatish" (+20, dublikatsiz, tugamaydi).
+- [x] 35. Bosh sahifa: Trenddagi qo'shiqlar ostida "Ko'proq ko'rsatish" (+20, dublikatsiz, tugamaydi).
+      `YTM.trending_more`: trend playlist (200) -> yangi kliplar -> trend qidiruvlari (playlist, qo'shiq) -> chart
+      -> radio (get_watch_playlist, cheksiz). Ro'yxat oxirida tugma qatori (TrackModel.footer), yuklanish/xato.
 - [ ] 36. Bir vaqtda bitta ovoz manbai (YouTube, YouTube Music, pastki pleer); pauza qilingan o'zi davom etmaydi.
 - [ ] 37. YouTube Music pastki pleerdan boshqariladi (nom, artist, muqova, vaqt, ⏯, ⏮/⏭, siljitish, ovoz).
 - [ ] 38. Mini-pleer: sarlavhadagi tugma, kichik doim ustidagi oyna (o'ng pastda), boshqaruv, tiklash, chiqish.

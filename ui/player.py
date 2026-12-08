@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
@@ -15,8 +15,9 @@ from app.paths import append_log
 
 from . import icons
 from .images import ImageLoader
+from .scale import px, set_icon
 from .theme import C
-from .widgets import button, draw_image, label
+from .widgets import ElideLabel, button, draw_image, label
 
 
 def _fmt(ms: int) -> str:
@@ -31,6 +32,10 @@ class Cover(QWidget):
         self.setFixedSize(48, 48)
         ImageLoader.instance().loaded.connect(self._loaded)
 
+    def set_size(self, n: int):
+        self.setFixedSize(n, n)
+        self.update()
+
     def set_url(self, url):
         self.url = url
         self.update()
@@ -41,7 +46,7 @@ class Cover(QWidget):
 
     def paintEvent(self, e):
         p = QPainter(self)
-        draw_image(p, QRectF(0, 0, 48, 48), ImageLoader.instance().get(self.url), 4)
+        draw_image(p, QRectF(0, 0, self.width(), self.height()), ImageLoader.instance().get(self.url), 4)
 
 
 class MiniPlayer(QFrame):
@@ -67,11 +72,11 @@ class MiniPlayer(QFrame):
         from .spinner import Spinner
         self.spin = Spinner(30, 3, self.cover)     # qo'shiq ochilayotganda / qayta ulanayotganda muqova ustida
         self.spin.move(9, 9)
-        self.title = label(t("player_idle"), "H3")
-        self.sub = label("", "Muted")
+        self.title = ElideLabel(t("player_idle"), "H3")
+        self.sub = ElideLabel("", "Muted")
         self.btn_prev = button("", "Icon", "prev")
         self.btn_play = button("", "Icon", "play")
-        self.btn_play.setIconSize(QSize(26, 26))
+        set_icon(self.btn_play, 26)
         self.btn_next = button("", "Icon", "next")
         self.pos = QSlider(Qt.Orientation.Horizontal)
         self.pos.setRange(0, 0)
@@ -93,8 +98,11 @@ class MiniPlayer(QFrame):
         leftw = QWidget()
         leftw.setLayout(left)
         leftw.setFixedWidth(340)
+        self.leftw = leftw
+        self.left_lay = left
 
         ctr = QHBoxLayout()
+        self.ctr_lay = ctr
         ctr.setSpacing(4)
         ctr.addWidget(self.btn_prev)
         ctr.addWidget(self.btn_play)
@@ -107,6 +115,7 @@ class MiniPlayer(QFrame):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(16, 8, 20, 8)
         lay.setSpacing(16)
+        self.lay = lay
         lay.addWidget(leftw)
         lay.addLayout(ctr, 1)
         lay.addSpacing(10)
@@ -124,6 +133,29 @@ class MiniPlayer(QFrame):
         self.pos.sliderReleased.connect(self._seek)
         self.vol.valueChanged.connect(self._on_vol)
         self._update_buttons()
+
+    def apply_scale(self):
+        """Moslashuvchan oyna: muqova, kenglik va oraliqlar masshtab bilan; chap qism (nom) oyna torayganda
+        qisqaradi (matn "…" bilan), boshqaruv tugmalari doim ko'rinadi."""
+        cv = px(48)
+        self.cover.set_size(cv)
+        self.spin.set_size(px(30))
+        self.spin.move((cv - self.spin.width()) // 2, (cv - self.spin.height()) // 2)
+        self.lay.setContentsMargins(px(16), px(8), px(20), px(8))
+        self.lay.setSpacing(px(16))
+        self.left_lay.setSpacing(px(12))
+        self.ctr_lay.setSpacing(px(4))
+        self.vol.setFixedWidth(px(110))
+        self._fit_left()
+
+    def _fit_left(self):
+        # chap qism: oyna kengligining ~26 % i (asosiy 340 px dan oshmaydi va 150 dan kam emas)
+        w = self.width() or 1280
+        self.leftw.setFixedWidth(max(px(150), min(px(340), int(w * 0.27))))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit_left()
 
     login_hint = None   # MainWindow: YouTube hisobiga kirilmaganmi (xatoda maslahat ko'rsatiladi)
 

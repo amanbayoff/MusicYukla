@@ -7,7 +7,7 @@ import os
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
-                               QProgressBar, QStackedWidget, QTreeWidget, QTreeWidgetItem,
+                               QProgressBar, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from app.i18n import t
@@ -17,7 +17,8 @@ from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, S
 
 from .pages import ScrollPage
 from .theme import C
-from .widgets import ask, button, label, refresh_icon
+from .scale import px
+from .widgets import CurrentStack, ElideLabel, ask, button, label, refresh_icon
 
 _ST_KEY = {ST_WAIT: "st_wait", ST_RUN: "st_run", ST_DONE: "st_done", ST_ERR: "st_error",
            ST_SKIP: "st_skip", ST_CANCEL: "st_cancel", ST_PAUSE: "st_pause", ST_NET: "st_net"}
@@ -86,7 +87,7 @@ class BatchCard(QFrame):
         self.setObjectName("Card")
         self.batch = batch
         self.manager = manager
-        self.title = label(batch.name, "H3")
+        self.title = ElideLabel(batch.name, "H3")
         self.state = label("", "Muted")
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
@@ -98,6 +99,7 @@ class BatchCard(QFrame):
         self.errors.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         self.tree = QTreeWidget()
+        self.tree.setObjectName("DlTree")
         self.tree.setColumnCount(4)
         self.tree.setHeaderLabels(["#", t("songs"), "", ""])
         self.tree.setRootIsDecorated(False)
@@ -116,16 +118,15 @@ class BatchCard(QFrame):
             row = QTreeWidgetItem([str(i), f"{it.track.artist_text} - {it.track.title}", "", ""])
             self.items[it.track.video_id] = row
             self.tree.addTopLevelItem(row)
-        self.tree.setFixedHeight(min(300, 34 + 30 * len(batch.items)))
+        self.tree.setFixedHeight(min(px(300), px(34) + px(30) * len(batch.items)))
         self.tree.setVisible(True)
         self.btn_toggle = button("▾", "Link")
         self.btn_toggle.clicked.connect(self._toggle_tree)
 
         top = QHBoxLayout()
-        top.addWidget(self.title)
+        top.addWidget(self.title, 1)
         top.addSpacing(10)
         top.addWidget(self.state)
-        top.addStretch(1)
         top.addWidget(self.btn_cancel)
         top.addWidget(self.btn_retry)
         top.addWidget(self.btn_open)
@@ -283,7 +284,7 @@ class DownloadsPage(ScrollPage):
         # yuklash papkasi: shu yerning o'zida o'zgartirish mumkin
         drow = QHBoxLayout()
         drow.addWidget(label(t("s_folder") + ":", "Muted"))
-        self.dir_label = label("", "Small")
+        self.dir_label = ElideLabel("", "Small")
         self.dir_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         drow.addWidget(self.dir_label, 1)
         self.btn_change_dir = button(t("change_folder"), None, "folder")
@@ -293,14 +294,14 @@ class DownloadsPage(ScrollPage):
         self._show_dir()
         # navbat amallari alohida qatorda (bitta qatorga sig'maydi va sahifani kengaytirib yuboradi)
         self.qactions = QWidget()
-        qa = QHBoxLayout(self.qactions)
-        qa.setContentsMargins(0, 0, 0, 0)
+        from .links_page import FlowLayout
+        qa = FlowLayout(self.qactions, spacing=6)     # tor oynada ikkinchi qatorga o'tadi
+        self.qa_lay = qa
         for b in (self.btn_pause_all, self.btn_resume_all, self.btn_cancel_all, self.btn_clear):
             qa.addWidget(b)
-        qa.addStretch(1)
         self.lay.addWidget(self.qactions)
 
-        self.stack = QStackedWidget()
+        self.stack = CurrentStack()
         # navbat
         qw = QWidget()
         self.qlay = QVBoxLayout(qw)
@@ -309,9 +310,19 @@ class DownloadsPage(ScrollPage):
         self.empty = label(t("no_downloads"), "Muted")
         self.qlay.addWidget(self.empty)
         self.qlay.addStretch(1)
-        self.stack.addWidget(qw)
+        # navbat - ro'yxat: faqat shu ro'yxat o'z ichida aylanadi (sahifa aylanmaydi)
+        from PySide6.QtWidgets import QScrollArea
+        self.qscroll = QScrollArea()
+        self.qscroll.setObjectName("DlQueue")
+        self.qscroll.setWidgetResizable(True)
+        self.qscroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.qscroll.setFrameShape(QFrame.Shape.NoFrame)
+        qw.setObjectName("ScrollBody")
+        self.qscroll.setWidget(qw)
+        self.stack.addWidget(self.qscroll)
         # tarix
         self.hist = QTreeWidget()
+        self.hist.setObjectName("DlHistory")
         self.hist.setColumnCount(4)
         self.hist.setHeaderLabels([t("date_col"), t("songs"), t("size_col"), t("path_col")])
         self.hist.setRootIsDecorated(False)
@@ -323,7 +334,6 @@ class DownloadsPage(ScrollPage):
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
         self.hist.setColumnWidth(3, 320)
         self.hist.itemDoubleClicked.connect(lambda it, _c: open_folder(it.data(0, Qt.ItemDataRole.UserRole)))
-        self.hist.setMinimumHeight(500)
         self.stack.addWidget(self.hist)
         self.lay.addWidget(self.stack, 1)
 

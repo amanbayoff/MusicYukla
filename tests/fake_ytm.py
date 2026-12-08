@@ -134,6 +134,12 @@ class FakeYTMusic:
                              "items": [song(f"ti{i}", f"Trend item {i}") for i in range(5)]},
                 "new_videos": [song(f"nv{i}", f"Yangi klip {i}", vtype="MUSIC_VIDEO_TYPE_OMV") for i in range(10)]}
 
+    def get_watch_playlist(self, videoId=None, radio=False, limit=25, **kw):
+        """Radio: o'xshash qo'shiqlar (har urug' uchun har xil - cheksiz manba)."""
+        self._d()
+        return {"tracks": [song(f"r{videoId}_{i}"[:30], f"Radio {videoId} {i}", f"Radio ijrochi {videoId} {i}",
+                                f"UCr{i}") for i in range(min(limit, 25))]}
+
     def get_charts(self, country="ZZ"):
         self._d()
         if country == "RU":
