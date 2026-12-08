@@ -394,7 +394,8 @@ def test_helper_real_windows(tmp_path):
     marker = str(tmp_path / "relaunched")
     su.spawn_helper(sdir, sys.executable, ["-c", f"open(r'{marker}','w').write('ok')"], pid=holder.pid)
     holder.wait()
-    assert _wait(lambda: os.path.exists(marker)), "dastur qayta ochilmadi"
+    # "dastur" = python.exe: shu papkadagi pytest jarayoni ham ochiq - yordamchi WAIT_OTHERS_S gacha kutadi
+    assert _wait(lambda: os.path.exists(marker), su.WAIT_OTHERS_S + 60), "dastur qayta ochilmadi"
     for rel, data in NEW.items():
         assert _read(old_root, rel) == data
     assert not os.path.exists(locked)
