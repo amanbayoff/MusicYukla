@@ -1,4 +1,4 @@
-# YuklaPro — AI yordamchilar uchun yo'riqnoma (AGENTS.md = CLAUDE.md, mazmuni bir xil)
+# YuklaPro — AI yordamchilar uchun yo'riqnoma (CLAUDE.md bu faylni @AGENTS.md orqali yuklaydi)
 
 ## Loyiha nima qiladi
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
