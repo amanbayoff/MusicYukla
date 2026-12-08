@@ -144,6 +144,47 @@ def test_hidden_player_page_has_no_popups(qapp, tmp_path):
 
 
 
+def test_play_event_ignores_previews_muted_and_volume(browser, tmp_path):
+    """Bitta ovoz manbai: faqat haqiqiy ovozli ijro xabar beradi; sichqoncha ustidagi oldindan ko'rish
+    (ytd-video-preview / #inline-preview-player), ovozsiz video va ovoz balandligini surish - yo'q."""
+    import shutil
+    import subprocess
+    from PySide6.QtCore import QUrl
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg yo'q")
+    app, bp, stack, hits, url, _ = browser
+    vid = tmp_path / "a.webm"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10:duration=6",
+                    "-f", "lavfi", "-i", "sine=duration=6", "-c:v", "libvpx-vp9", "-deadline", "realtime",
+                    "-c:a", "libopus", "-shortest", str(vid)], check=True)
+    page = tmp_path / "media.html"
+    page.write_text('<html><body><video id="a" src="a.webm" loop></video>'
+                    '<div id="inline-preview-player"><video id="p" src="a.webm" loop></video></div>'
+                    '<ytd-video-preview><video id="q" src="a.webm" loop></video></ytd-video-preview>'
+                    '<video id="m" src="a.webm" loop muted></video></body></html>')
+    u = QUrl.fromLocalFile(str(page)).toString()
+    bp.open(u)
+    assert _wait(app, lambda: bp.view.url().toString() == u and not bp._big, 20)
+    got = []
+    bp.media_started.connect(lambda: got.append(1))
+    js = bp.view.page().runJavaScript
+    js("['p','q'].forEach(function(i){var v=document.getElementById(i); v.muted=false; v.volume=1; v.play()});"
+       "document.getElementById('m').play();")
+    _pump(app, 1.5)
+    assert got == []                                  # oldindan ko'rish va ovozsiz video - musiqa to'xtamaydi
+    js("var a=document.getElementById('a'); a.muted=false; a.volume=1; a.play();")
+    assert _wait(app, lambda: got, 10)
+    _pump(app, 0.5)
+    js("var a=document.getElementById('a'); a.volume=0.5; a.volume=0.4;")
+    _pump(app, 1.0)
+    assert got == [1]                                 # ovoz balandligini surish - qayta xabar yo'q
+    js("var a=document.getElementById('a'); a.pause();")
+    _pump(app, 0.5)
+    js("var a=document.getElementById('a'); a.play();")
+    assert _wait(app, lambda: len(got) == 2, 10)      # pauzadan keyin qayta yoqildi - yana xabar
+    js("document.querySelectorAll('video').forEach(function(v){v.pause()})")
+
+
 # ---------------------------------------------------------------- yon panel: tor ustun (faqat belgilar)
 class _S(dict):
     def get(self, k, d=None):
@@ -179,3 +220,25 @@ def test_sidebar_rail(qapp):
     assert side.width() == 90 and sb.current_width() == 90
     assert sb.wheel(200, 0, now=1.0) and sb.open
     root.close()
+
+
+# ---------------------------------------------------------------- ElideLabel: havola (Sozlamalar -> Tozalash yo'llari)
+def test_elide_label_link_keeps_html_valid(qapp):
+    from ui.widgets import ElideLabel
+    lb = ElideLabel("", "Small")
+    lb.setToolTip("ochish")
+    long_path = "C:\\Users\\" + "juda_uzun_papka\\" * 20 + "<fayl>&.txt"
+    lb.set_link("file:///C:/x%20y", long_path, "#abcdef")
+    lb.resize(200, 20)
+    lb._elide()
+    from PySide6.QtWidgets import QLabel
+    shown = QLabel.text(lb)
+    assert shown.startswith('<a href="file:///C:/x%20y" style="color: #abcdef;">') and shown.endswith("</a>")
+    assert "&lt;" in shown or "…" in shown             # matn HTML sifatida ekranlangan, qisqargan
+    assert lb.text() == long_path and lb.is_elided()
+    assert long_path in lb.toolTip() and "ochish" in lb.toolTip()     # to'liq yo'l + doimiy maslahat
+    lb.resize(5000, 20)
+    lb._elide()
+    assert not lb.is_elided() and lb.toolTip() == "ochish"
+    lb.setText("oddiy")                                 # oddiy matnga qaytish - HTML qolmaydi
+    assert QLabel.text(lb) == "oddiy"

@@ -1336,6 +1336,23 @@ _vp2.clear()
 wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append), _vp2 and _vp2[-1] is True)[1], 10, "ytm paused by own")
 check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki" and _vp2 and _vp2[-1] is True,
       f"Bitta ovoz manbai: o'z pleerimiz qaytadan boshqaradi, YouTube Music pauza ({_pl.remote}, {_vp2[-1:]})")
+# YouTube Music sahifasi uxlasa (fon rejimi) yoki unda qo'shiq qolmasa - pastki pleer o'zimizga qaytadi
+_ym.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
+wait(lambda: _pl.remote is _ym, 15, "ytm re-attach")
+_ym.sleep()
+pump(100)
+check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki" and not _pl.is_playing,
+      "YT Music: sahifa uxlasa pastki pleer ajraladi (eskirgan 'o'ynayapti' holati qolmaydi)")
+_ym.wake()
+_ym.view.page().runJavaScript("var v=document.getElementById('v'); v.muted=false; v.volume=1; v.play();")
+wait(lambda: _pl.remote is _ym, 15, "ytm re-attach 2")
+_ym.view.page().runJavaScript("document.querySelectorAll('video').forEach(function(v){v.pause(); v.remove()});")
+wait(lambda: _pl.remote is None, 15, "ytm gone")
+check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki",
+      "YT Music: sahifada qo'shiq qolmasa (boshqa sahifa) pastki pleer o'zimizga qaytadi")
+_ym.open(QUrl.fromLocalFile(fake_media.MUSIC_FILE).toString())
+_pl.play_track(_Track(video_id="own2", title="Yana o'zimniki", artists=["Bojalar"]), [])
+pump(100)
 
 # ---------------- Mini-pleer (sarlavhadagi tugma)
 win.show_page(HOME)
@@ -1382,6 +1399,11 @@ _mini.quit_requested.connect(win.quit_app)
 _mini.btn_restore.click()
 pump(200)
 check(win.isVisible() and not _mini.isVisible(), "Mini-pleer: to'liq oynaga qaytish")
+_bm.click()
+pump(200)
+_mini.close()                                      # Alt+F4: dastur ko'rinmay qolmasin
+pump(200)
+check(win.isVisible() and not _mini.isVisible(), "Mini-pleer: oyna yopilsa (Alt+F4) to'liq oyna qaytadi")
 _pl.stop()
 win.show_page(HOME)
 

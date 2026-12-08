@@ -190,9 +190,6 @@ class MiniPlayer(QFrame):
         self._playing = True               # tugma darhol "pauza" ko'rinadi; holat sahifadan keladi
         self._dur = 0
         self._preloaded = ""
-        # YouTube Music bo'limi (BrowserPage music=True) o'ynasa - pastki pleer uni ko'rsatadi va boshqaradi
-        self.remote = None
-        self._rst: dict = {}
         self.title.setText(tr.title)
         self.sub.setText(t("player_loading"))
         self.spin.start()

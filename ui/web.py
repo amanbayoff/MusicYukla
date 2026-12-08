@@ -16,7 +16,7 @@ import json
 import os
 import re
 import time
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import parse_qs, quote_plus, urlparse
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QCursor
@@ -144,7 +144,13 @@ def is_login_url(url: str) -> bool:
         u = urlparse(url)
     except ValueError:
         return False
-    return (u.hostname or "").lower() == "accounts.google.com" and (u.path or "").lower().startswith(_LOGIN_PATHS)
+    if (u.hostname or "").lower() != "accounts.google.com" or not (u.path or "").lower().startswith(_LOGIN_PATHS):
+        return False
+    # passive=true: Google'ning yashirin tekshiruvi (sahifa ko'rsatilmaydi, darhol saytga qaytadi) - to'xtatilmaydi,
+    # aks holda foydalanuvchi hech narsa bosmasa ham Sozlamalarga otib yuborilardi
+    # (passive=true yoki passive=<soniya>, masalan passive=1209600)
+    pv = (parse_qs(u.query or "").get("passive") or [""])[0].strip().lower()
+    return pv in ("", "false", "0")
 
 
 # ====================================================================== kirish kukilari
@@ -292,14 +298,33 @@ def guard_source() -> str:
             .replace("%CSS%", json.dumps(_AD_CSS)))
 
 
-# Ovoz manbai boshlandi: sahifadagi video/audio ovoz bilan "play" bo'lsa - xabar (konsol orqali, Page ushlaydi).
+# Ovoz manbai boshlandi: sahifadagi video/audio ovoz bilan o'ynay boshlasa - xabar (konsol orqali, Page ushlaydi).
 # Bir vaqtda bitta manba: YouTube, YouTube Music va pastki pleer bir-birini pauza qiladi (MainWindow).
+# Hisobga olinmaydi: ovozsiz (muted) video, bosh sahifa/qidiruvdagi sichqoncha ustidagi oldindan ko'rishlar
+# (ytd-video-preview va youtube.com'da /watch, /shorts, /live, /embed dan boshqa sahifalar - _VIDEO_JS bilan bir xil).
+# Xabar faqat "ovozsiz/pauza -> ovozli" o'tishida bir marta (ovoz balandligini surish xabar yog'dirmaydi);
+# "play" dan keyin qisqa kutiladi: YouTube oldindan ko'rishni avval ishga tushirib, keyin ovozini o'chiradi.
 PLAY_MSG = "__yp_media_play__"
 _PLAY_JS = r"""(function(){
 if(window.__ypPlay) return; window.__ypPlay=1;
-document.addEventListener('play', function(e){var m=e.target;
- if(!m||m.muted||m.volume===0) return;
- try{console.log('%s')}catch(x){}}, true);
+var PREV='ytd-video-preview,#inline-preview-player,#video-preview,ytd-moving-thumbnail-renderer,'+
+ 'ytd-thumbnail,yt-lockup-view-model,ytd-rich-item-renderer';
+function counted(){var h=location.hostname, p=location.pathname;
+ if(location.protocol==='file:'||h.indexOf('music.youtube.com')>=0) return true;
+ if(!/(^|\.)youtube\.com$/.test(h)) return true;
+ return /^\/(watch|shorts\/|live\/|embed\/)/.test(p)}
+function audible(m){if(!m||m.paused||m.ended||m.muted||m.volume===0) return false;
+ try{if(m.closest&&m.closest(PREV)) return false}catch(e){}
+ return counted()}
+function check(m){if(audible(m)){if(!m.__ypAud){m.__ypAud=1; try{console.log('%s')}catch(x){}}}
+ else if(m.paused||m.ended||m.muted||m.volume===0) m.__ypAud=0}
+function later(e){var m=e.target; if(!m||m.tagName===undefined) return;
+ if(m.tagName!=='VIDEO'&&m.tagName!=='AUDIO') return; setTimeout(function(){check(m)}, 250)}
+document.addEventListener('play', later, true);
+document.addEventListener('playing', later, true);
+document.addEventListener('volumechange', later, true);
+document.addEventListener('pause', function(e){if(e.target) e.target.__ypAud=0}, true);
+document.addEventListener('ended', function(e){if(e.target) e.target.__ypAud=0}, true);
 })();""" % PLAY_MSG
 
 
@@ -464,7 +489,8 @@ if(bar&&!title){var tt=bar.querySelector('.title'); if(tt) title=(tt.textContent
  var by=bar.querySelector('.byline'); if(by) artist=(by.textContent||'').split('\u2022')[0].trim();
  var im=bar.querySelector('img'); if(im) art=im.src||''}
 return JSON.stringify({on:on, id:id, title:title, artist:artist, art:art,
- t:v?(v.currentTime||0):0, d:v?(v.duration||0):0, paused:v?v.paused:true, has:!!v})})()"""
+ t:v?(v.currentTime||0):0, d:v?(v.duration||0):0, paused:v?v.paused:true,
+ has:!!(v&&(id||v.currentSrc||v.src))})})()"""
 
 # YouTube Music sahifasini pastki pleerdan boshqarish (sahifaning o'z tugmalari/pleeri orqali)
 _MUSIC_CMD_JS = r"""(function(cmd, val){
@@ -486,6 +512,8 @@ class BrowserPage(QWidget):
     video_playing = Signal(bool)    # video ovoz bilan o'ynayapti (boshqa ovoz manbalari pauza qilinadi)
     media_started = Signal()        # sahifada ovozli video/audio boshlandi (darhol, "play" hodisasidan)
     music_state = Signal(dict)      # YouTube Music: hozirgi qo'shiq (nom, ijrochi, muqova, vaqt) - pastki pleer
+    music_gone = Signal()           # YouTube Music sahifasida qo'shiq yo'q bo'ldi (boshqa sahifa, uxladi, yopildi)
+    GONE_POLLS = 4                  # ketma-ket shuncha javobda qo'shiq yo'q - pastki pleer ajratiladi
     login_requested = Signal()      # Google kirish sahifasi ochilmoqchi bo'ldi
 
     POLL_MS = 1000
@@ -504,6 +532,7 @@ class BrowserPage(QWidget):
         self._fs = False
         self._playing = False
         self._off = 0               # ketma-ket "o'ynamayapti" javoblari (bufer/reklama almashinuvida sakramasin)
+        self._gone = 0              # YouTube Music: ketma-ket "qo'shiq yo'q" javoblari
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(6)
@@ -556,7 +585,7 @@ class BrowserPage(QWidget):
         self._fs_away = 0.0
         self.address.returnPressed.connect(lambda: self.open(to_url(self.address.text())))
         self.timer = QTimer(self)
-        self.timer.setInterval(self.POLL_MS // 2 if music else self.POLL_MS)   # musiqa: pleerdagi vaqt silliq
+        self.timer.setInterval(self.POLL_MS)    # musiqa o'ynasa - tezroq (_got_playing), pleerdagi vaqt silliq
         self.timer.timeout.connect(self._poll)
         self._nav_state()
 
@@ -654,6 +683,8 @@ class BrowserPage(QWidget):
 
     def shutdown(self):
         self.timer.stop()
+        if self.music:
+            self.music_gone.emit()
         if self.view is not None:
             self.view.setUrl(QUrl("about:blank"))
 
@@ -671,6 +702,8 @@ class BrowserPage(QWidget):
             self._playing = False
             self._off = 0
             self.video_playing.emit(False)
+        if self.music:
+            self.music_gone.emit()      # uxlagan sahifani pastki pleer boshqara olmaydi
         if self.view is None:
             return
         self.pause()
@@ -724,8 +757,17 @@ class BrowserPage(QWidget):
                 self.music_vid = vid
                 self._nav_state()
             if st.get("has"):
+                self._gone = 0
                 self.music_state.emit(st)
+            else:
+                self._gone += 1
+                if self._gone == self.GONE_POLLS:
+                    self.music_gone.emit()
             raw = "1" if st.get("on") else "0"
+            # o'ynayotganda pleerdagi vaqt silliq yangilansin, aks holda tejamkor
+            want = self.POLL_MS // 2 if st.get("on") else self.POLL_MS
+            if self.timer.interval() != want:
+                self.timer.setInterval(want)
         on = raw == "1"
         if on:
             self._off = 0

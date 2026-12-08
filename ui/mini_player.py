@@ -94,13 +94,23 @@ class MiniPlayer(QFrame):
         for b in (self.btn_prev, self.btn_play, self.btn_next, self.btn_stop, self.btn_restore, self.btn_quit):
             b.setIcon(icons.icon(b.property("icon_name"), C["text"], 22))
 
-    def place(self):
-        """Ekranning (ish maydoni) o'ng pastki burchagiga."""
-        scr = self.screen() or QGuiApplication.primaryScreen()
+    def place(self, screen=None):
+        """Ekranning ish maydoni (vazifalar paneli chiqarib tashlangan) o'ng pastki burchagiga. screen - asosiy
+        oyna turgan monitor (bir nechta monitor bo'lsa mini-pleer o'sha yerda chiqadi)."""
+        scr = screen or self.screen() or QGuiApplication.primaryScreen()
         if scr is None:
             return
+        if self.windowHandle() is not None and self.windowHandle().screen() is not scr:
+            self.windowHandle().setScreen(scr)
         g = scr.availableGeometry()
-        self.move(g.right() - self.width() - MARGIN + 1, g.bottom() - self.height() - MARGIN + 1)
+        m = px(MARGIN)
+        self.move(g.right() - self.width() - m + 1, g.bottom() - self.height() - m + 1)
+
+    def closeEvent(self, e):
+        # Alt+F4 va h.k.: asosiy oyna yashirin qolib, dastur ko'rinmay qolmasin - to'liq oyna qaytadi
+        if self.isVisible():
+            self.restore_requested.emit()
+        super().closeEvent(e)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and start_move(self):

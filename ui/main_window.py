@@ -207,6 +207,8 @@ class MainWindow(QMainWindow):
             web_page.video_playing.connect(lambda on, w=web_page: on and self._source_started(w))
             web_page.media_started.connect(lambda w=web_page: self._source_started(w))
             web_page.login_requested.connect(self._web_login)
+            # YouTube Music sahifasida qo'shiq qolmadi (boshqa sahifa, fonda uxladi): pastki pleer o'zimizga qaytadi
+            web_page.music_gone.connect(lambda w=web_page: self.player.remote is w and self.player.detach_remote())
         self.player.user_play.connect(self._music_user_play)
         self.player.state_changed.connect(self._update_tray)
         # Mini-pleer: sarlavhadagi tugma (ijro bor va YouTube bo'limi emas bo'lsa ko'rinadi)
@@ -362,6 +364,13 @@ class MainWindow(QMainWindow):
             # Sozlamalar -> holat o'zgardi) - navigatsiya ichida yangi navigatsiya Chromium'ni yiqitadi
             QTimer.singleShot(0, self, self._reload_web)
 
+    def _exit_web_fullscreen(self):
+        """Ichki brauzerdagi video butun ekranda bo'lsa - chiqiladi (sahifa o'zi panelni qaytaradi)."""
+        for w in self.web_pages():
+            if getattr(w, "_fs", False) and w.view is not None:
+                from PySide6.QtWebEngineCore import QWebEnginePage
+                w.view.page().triggerAction(QWebEnginePage.WebAction.ExitFullScreen)
+
     def _reload_web(self):
         for w in self.web_pages():
             w.reload()
@@ -372,10 +381,7 @@ class MainWindow(QMainWindow):
         Signal web.Page dan navigatsiya tugagach (QTimer 0) keladi."""
         if getattr(self, "_closing", False):
             return
-        for w in self.web_pages():
-            if getattr(w, "_fs", False) and w.view is not None:     # butun ekrandan chiqib
-                from PySide6.QtWebEngineCore import QWebEnginePage
-                w.view.page().triggerAction(QWebEnginePage.WebAction.ExitFullScreen)
+        self._exit_web_fullscreen()
         if self.bg.active or not self.isVisible():
             self.bring_to_front()
         self.toast(t("web_login_hint"))
@@ -861,11 +867,13 @@ class MainWindow(QMainWindow):
             self.mini = MiniPlayer(self.player)
             self.mini.restore_requested.connect(self.close_mini)
             self.mini.quit_requested.connect(self.quit_app)
+        self._exit_web_fullscreen()
         if self.isFullScreen():
             self.showNormal()
+        scr = self.screen()
         self.mini.apply_scale()
         self.mini.sync()
-        self.mini.place()
+        self.mini.place(scr)
         self.hide()
         self.mini.show()
         self.mini.raise_()
@@ -939,7 +947,7 @@ class MainWindow(QMainWindow):
         # yuklashlar bekor qilinmaydi: dastur chiqayotganda (aboutToQuit) navbat saqlanib to'xtatiladi
         self._closing = True
         if getattr(self, "mini", None) is not None:
-            self.mini.close()
+            self.mini.hide()          # close() emas: closeEvent asosiy oynani qaytarib ochadi
             self.mini.deleteLater()
             self.mini = None
         self.player.save_state()

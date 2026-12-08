@@ -257,6 +257,21 @@ def test_ad_and_login_urls():
     assert web.is_login_url("https://accounts.google.com/v3/signin/identifier?x=1")
     assert not web.is_login_url("https://accounts.google.com/RotateCookiesPage")
     assert not web.is_login_url("https://www.youtube.com/signin")
+    # Google'ning yashirin (passive) tekshiruvi - darhol saytga qaytadi, to'xtatilmaydi
+    assert not web.is_login_url("https://accounts.google.com/ServiceLogin?passive=true&continue=https://www.youtube.com/")
+    assert not web.is_login_url("https://accounts.google.com/ServiceLogin?service=youtube&passive=1209600&continue=x")
+    assert web.is_login_url("https://accounts.google.com/ServiceLogin?passive=false&continue=x")
+    assert web.is_login_url("https://accounts.google.com/signup/v2?flowName=x")
+
+
+def test_play_script_ignores_previews_and_muted():
+    from ui import web
+    js = web._PLAY_JS
+    assert web.PLAY_MSG in js
+    # oldindan ko'rish konteynerlari va youtube.com'da tomosha sahifasidan boshqa yo'llar hisobga olinmaydi
+    for sel in ("ytd-video-preview", "#inline-preview-player"):
+        assert sel in js
+    assert "watch|shorts" in js and "m.muted" in js and "__ypAud" in js
 
 
 def test_login_navigation_blocked(tmp_path, monkeypatch):
