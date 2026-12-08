@@ -77,6 +77,9 @@ QT_QPA_PLATFORM=offscreen MUSICYUKLA_NO_FIRSTRUN=1 .venv/bin/python tests/smoke_
 Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtiriladi, `MUSICYUKLA_RUN_KEY`).
 
 ## Ish qoidalari
+- **Avval reja, keyin ish (doimiy):** foydalanuvchi yangilik yoki tuzatish so'rasa, darhol boshlama. Avval nimani
+  tushunganingni va rejani (vazifalar, qaysi qismlar o'zgaradi, nima tekshirib bo'lmaydi) ayt va kut. Foydalanuvchi
+  "tasdiqlayman", "to'g'ri", "roziman", "boshla" kabi javob bergandan keyingina uch agent tartibi ishga tushadi.
 - **Uch agent tartibi (doimiy):** asosiy sessiya faqat agentlarni boshqaradi va foydalanuvchiga natijani aytadi.
   1. **1-agent (bajaruvchi):** faqat foydalanuvchi aytgan yangilikni qo'shadi yoki aytgan xatoni tuzatadi.
      Test yozmaydi va ishga tushirmaydi, commit/push qilmaydi - o'zgarishlar ishchi papkada qoladi.
