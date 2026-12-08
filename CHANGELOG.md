@@ -9,7 +9,7 @@ Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'z
 ### Yangi
 - **Mini-pleer.** Musiqa o'ynayotganda oyna sarlavhasidagi tugma dasturni kichik oynaga aylantiradi: u ekranning
   o'ng pastida boshqa oynalar ustida turadi. Unda qo'shiq nomi, ijrochi va ⏮ ⏯ ⏭ ⏹ tugmalari bor; oynani
-  sichqoncha bilan surish mumkin, ikki marta bossangiz yoki "to'liq oyna" tugmasini bossangiz to'liq oyna qaytadi.
+  sichqoncha bilan surish mumkin, ikki marta bossangiz yoki "To'liq oynani ochish" tugmasini bossangiz to'liq oyna qaytadi.
 - **YouTube Music pastki pleerda.** YouTube Music bo'limida o'ynayotgan qo'shiq pastki pleerda ko'rinadi: nomi,
   ijrochisi, muqovasi va vaqti. Pauza, oldingi/keyingi qo'shiq, siljitish va ovozni shu yerdan boshqarish mumkin.
 - **Bir vaqtda faqat bitta ovoz.** YouTube, YouTube Music yoki dastur pleerida biror narsa o'ynay boshlasa,
@@ -23,8 +23,8 @@ Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'z
 ### Tuzatildi
 - **YouTube yoki YouTube Music'da Google hisobiga kirishga urinilganda dastur yopilib qolardi.** Endi dastur
   yiqilmaydi: Sozlamalar ochiladi, kirishni u yerdagi "YouTube'ga kirish" tugmasi orqali qilasiz.
-- **Sozlamalarda "Kirish" va "Chiqish" tugmalari birga ko'rinardi.** Endi hisobga kirilgan bo'lsa faqat
-  "Chiqish", kirilmagan bo'lsa faqat "Kirish" ko'rsatiladi.
+- **Sozlamalarda "YouTube'ga kirish" va "Chiqish" tugmalari birga ko'rinardi.** Endi hisobga kirilgan bo'lsa
+  faqat "Chiqish", kirilmagan bo'lsa faqat "YouTube'ga kirish" ko'rsatiladi.
 - Fon rejimida YouTube Music uxlatilganda pastki pleer "o'ynayapti" holatida qotib qolmaydi.
 
 ### O'zgardi
