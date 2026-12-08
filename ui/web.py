@@ -223,7 +223,7 @@ def _make_interceptor(parent):
 
     class Interceptor(QWebEngineUrlRequestInterceptor):
         def interceptRequest(self, info):          # tarmoq oqimida chaqiriladi: tez va oddiy bo'lsin
-            if _cfg["adblock"]:
+            if _cfg["adblock"] and time.monotonic() >= _cfg.get("bypass_until", 0.0):
                 u = info.requestUrl()
                 if is_ad_request(u.host(), u.path()):
                     info.block(True)
@@ -269,6 +269,11 @@ setInterval(function(){
  }
 },250);
 })();"""
+
+
+def bypass_adblock(seconds: float) -> None:
+    """Pleerning oxirgi urinishi: so'rov filtri vaqtincha o'chadi (filtr pleerga kerakli so'rovni to'sgan bo'lsa)."""
+    _cfg["bypass_until"] = time.monotonic() + seconds
 
 
 def configure(adblock: bool, sponsorblock: bool, categories) -> None:
@@ -628,6 +633,8 @@ class WebAudio(QObject):
     STALL_S = 8.0              # o'ynashi kerak, lekin vaqt siljimayapti
     START_S = 20.0             # sahifa ochilgandan keyin video boshlanishi uchun
     MAX_RETRY = 3
+    RETRY_DELAYS = (3.0, 8.0, 15.0)   # YouTube "Nimadir xato ketdi" - tez qayta urinish yordam bermaydi
+    BYPASS_S = 90.0                   # oxirgi urinishda reklama filtri shuncha vaqt o'chadi
     NET_WAIT_S = 180.0
     RESUME_S = 2.0             # o'zi pauza bo'lib qolsa (biz to'xtatmagan) - qayta yoqiladi
 
@@ -726,20 +733,28 @@ class WebAudio(QObject):
         self._ensure().setUrl(QUrl(self._urls[self._src]))
         self.timer.start()
 
-    def _recover(self, why: str):
-        """Qotish/xato: qayta urinish (2-urinishdan zaxira manba), bo'lmasa failed."""
+    def _recover(self, why: str, page_error: bool = False):
+        """Qotish/xato: qayta urinish, bo'lmasa failed.
+        YouTube sahifa xatosi (page_error) - darhol boshqa manba; qotish/video yo'q - 2-urinishdan.
+        Oxirgi urinish reklama filtrisiz. Kutish RETRY_DELAYS bo'yicha uzayadi."""
         self._retries += 1
         if self._retries > self.MAX_RETRY:
-            append_log(f"music player: gave up {self.vid}: {why}")
+            append_log(f"music player: gave up {self.vid} after {self.MAX_RETRY} retries: {why}")
             self.timer.stop()
             self.failed.emit(why)
             return
-        if self._retries >= 2 and len(self._urls) > 1:
+        if len(self._urls) > 1 and (page_error or self._retries >= 2):
             self._src = (self._src + 1) % len(self._urls)
+        last = self._retries == self.MAX_RETRY
+        if last and _cfg["adblock"]:
+            bypass_adblock(self.BYPASS_S)
+        delay = self.RETRY_DELAYS[min(self._retries, len(self.RETRY_DELAYS)) - 1]
+        append_log(f"music player: retry {self._retries}/{self.MAX_RETRY} {self.vid} in {delay:.0f}s: {why} "
+                   f"-> {self._urls[self._src][:30]}{' (adblock off)' if last and _cfg['adblock'] else ''}")
         self.state.emit({"retry": True})
         gen = self._gen
         self.timer.stop()
-        QTimer.singleShot(700 * self._retries, lambda: gen == self._gen and self._reopen(why))
+        QTimer.singleShot(int(delay * 1000), lambda: gen == self._gen and self._reopen(why))
 
     def _loaded(self, page, ok: bool):
         url = page.url().toString()
@@ -856,7 +871,7 @@ class WebAudio(QObject):
         self._last = st
         self.state.emit(st)
         if st.get("err"):
-            self._recover(str(st["err"]))
+            self._recover(str(st["err"]), page_error=True)
             return
         if st.get("ended") and not st.get("ad"):
             self._finish()
