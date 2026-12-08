@@ -341,4 +341,6 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
 - [x] 37. YouTube Music pastki pleerdan boshqariladi (nom, artist, muqova, vaqt, ⏯, ⏮/⏭, siljitish, ovoz).
       `BrowserPage.music_state` (0.5 s so'rov: mediaSession + ytmusic-player-bar) va `music_cmd`;
       `Player.attach_remote/detach_remote`. Haqiqiy music.youtube.com faqat Windows'da qo'lda tekshiriladi.
-- [ ] 38. Mini-pleer: sarlavhadagi tugma, kichik doim ustidagi oyna (o'ng pastda), boshqaruv, tiklash, chiqish.
+- [x] 38. Mini-pleer: sarlavhadagi tugma, kichik doim ustidagi oyna (o'ng pastda), boshqaruv, tiklash, chiqish.
+      `ui/mini_player.py` (MiniPlayer: nom/ijrochi, ⏮ ⏯ ⏭ ⏹, to'liq oyna, chiqish; sudraladi, 2x bosish - qaytish).
+      `WindowButtons.btn_mini` ijro bo'lsa va YouTube bo'limi emas bo'lsa ko'rinadi; asosiy oyna fon rejimisiz yashiriladi.

@@ -87,7 +87,7 @@ class WinButton(QPushButton):
 
 
 class WindowButtons(QWidget):
-    """Yig'ish / yoyish-tiklash / yopish."""
+    """Mini-pleer / yig'ish / yoyish-tiklash / yopish."""
 
     def __init__(self, win: QWidget, parent=None):
         super().__init__(parent)
@@ -95,10 +95,12 @@ class WindowButtons(QWidget):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
+        self.btn_mini = WinButton("mini", t("mini_open"))    # MainWindow ulaydi; ijro yo'q bo'lsa yashirin
+        self.btn_mini.hide()
         self.btn_min = WinButton("win_min", t("win_min"))
         self.btn_max = WinButton("win_max", t("win_max"))
         self.btn_close = WinButton("win_close", t("close"), close=True)
-        for b in (self.btn_min, self.btn_max, self.btn_close):
+        for b in (self.btn_mini, self.btn_min, self.btn_max, self.btn_close):
             lay.addWidget(b)
         self.btn_min.clicked.connect(win.showMinimized)
         self.btn_max.clicked.connect(lambda: toggle_maximized(win))
@@ -106,7 +108,7 @@ class WindowButtons(QWidget):
 
     def apply_scale(self):
         from .scale import px
-        for b in (self.btn_min, self.btn_max, self.btn_close):
+        for b in (self.btn_mini, self.btn_min, self.btn_max, self.btn_close):
             b.setFixedSize(px(46), px(34))
 
     def sync(self):
@@ -115,7 +117,7 @@ class WindowButtons(QWidget):
         self.btn_max.setToolTip(t("win_restore") if maxed else t("win_max"))
 
     def refresh(self):
-        for b in (self.btn_min, self.btn_max, self.btn_close):
+        for b in (self.btn_mini, self.btn_min, self.btn_max, self.btn_close):
             b.refresh()
 
 

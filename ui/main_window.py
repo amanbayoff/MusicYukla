@@ -209,6 +209,10 @@ class MainWindow(QMainWindow):
             web_page.login_requested.connect(self._web_login)
         self.player.user_play.connect(self._music_user_play)
         self.player.state_changed.connect(self._update_tray)
+        # Mini-pleer: sarlavhadagi tugma (ijro bor va YouTube bo'limi emas bo'lsa ko'rinadi)
+        self.mini = None
+        self.win_btns.btn_mini.clicked.connect(self.open_mini)
+        self.player.state_changed.connect(self._sync_mini_btn)
         self.mediakeys = None
         self._tray_menu = None
         self.apply_web_settings()
@@ -482,6 +486,7 @@ class MainWindow(QMainWindow):
         b = self.nav_btns.get(nav_idx)
         if b:
             b.setChecked(True)
+        self._sync_mini_btn()
         ph = {YOUTUBE: "yt_search_ph", YTMUSIC: "ytm_search_ph"}.get(idx, "search_ph")
         self.search.setPlaceholderText(t(ph))
         if idx == YOUTUBE:
@@ -515,6 +520,8 @@ class MainWindow(QMainWindow):
         self.search_action.setIcon(icons.icon("search", C["text2"], 20))
         self.player.refresh_theme()
         self.win_btns.refresh()
+        if self.mini is not None:
+            self.mini.refresh_theme()
         for p in self.panels:
             p.view.viewport().update()
         self.centralWidget().update()
@@ -661,6 +668,8 @@ class MainWindow(QMainWindow):
 
     def bring_to_front(self, page=None):
         self.bg.leave()
+        if getattr(self, "mini", None) is not None and self.mini.isVisible():
+            self.mini.hide()          # to'liq oyna qaytdi - mini-pleer kerak emas
         if self.isMinimized():
             self.showNormal()
         self.show()
@@ -834,6 +843,39 @@ class MainWindow(QMainWindow):
             self.settings.set("bg_hint_shown", True)
             self.notifier().notify("YuklaPro", t("bg_running"))
 
+    # ------------------------------------------------------------ mini-pleer (ui/mini_player.py)
+    def _sync_mini_btn(self):
+        if not hasattr(self, "win_btns") or not hasattr(self, "player"):
+            return
+        on = self.player.has_media() and self.stack.currentIndex() != YOUTUBE
+        b = self.win_btns.btn_mini
+        if b.isVisibleTo(self.win_btns) != on:
+            b.setVisible(on)
+
+    def open_mini(self):
+        """Asosiy oyna yashiriladi (fon rejimisiz: YouTube Music sahifasi o'ynayveradi), o'ng pastda mini-pleer."""
+        if not self.player.has_media():
+            return None
+        from .mini_player import MiniPlayer
+        if self.mini is None:
+            self.mini = MiniPlayer(self.player)
+            self.mini.restore_requested.connect(self.close_mini)
+            self.mini.quit_requested.connect(self.quit_app)
+        if self.isFullScreen():
+            self.showNormal()
+        self.mini.apply_scale()
+        self.mini.sync()
+        self.mini.place()
+        self.hide()
+        self.mini.show()
+        self.mini.raise_()
+        return self.mini
+
+    def close_mini(self):
+        if self.mini is not None:
+            self.mini.hide()
+        self.bring_to_front()
+
     def quit_app(self):
         """"Dasturdan chiqish": hammasi yopiladi, fonda hech narsa qolmaydi."""
         if self.manager.active() and not ask(self, "YuklaPro", t("quit_q")):
@@ -896,6 +938,10 @@ class MainWindow(QMainWindow):
                 return
         # yuklashlar bekor qilinmaydi: dastur chiqayotganda (aboutToQuit) navbat saqlanib to'xtatiladi
         self._closing = True
+        if getattr(self, "mini", None) is not None:
+            self.mini.close()
+            self.mini.deleteLater()
+            self.mini = None
         self.player.save_state()
         self.player.stop()
         for w in self.web_pages():

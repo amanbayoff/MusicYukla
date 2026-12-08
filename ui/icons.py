@@ -72,6 +72,14 @@ def draw(p: QPainter, name: str, color: QColor):
         p.drawPath(path)
         p.drawRoundedRect(QRectF(16.5, 4.5, 2.8, 15), 1, 1)
         p.restore()
+    elif name == "stop":
+        _fill(p, color)
+        p.drawRoundedRect(QRectF(6, 6, 12, 12), 2, 2)
+    elif name == "mini":        # mini-pleer: katta oyna ichida o'ng pastda kichik oyna
+        _stroke(p, color, 1.3)
+        p.drawRoundedRect(QRectF(4, 6, 16, 12), 1.5, 1.5)
+        _fill(p, color)
+        p.drawRoundedRect(QRectF(11.5, 12, 6.5, 4.2), 1, 1)
     elif name == "more":
         _fill(p, color)
         for y in (5, 12, 19):

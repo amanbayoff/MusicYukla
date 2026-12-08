@@ -211,6 +211,7 @@ QSpinBox::up-button, QSpinBox::down-button {{ border: none; background: transpar
 QSpinBox::up-arrow {{ image: url({img['up']}); width: 12px; height: 12px; }}
 QSpinBox::down-arrow {{ image: url({img['down']}); width: 12px; height: 12px; }}
 QFrame#ActionBar {{ background: {c['bg2']}; border-top: 1px solid {c['border']}; }}
+QFrame#MiniPlayer {{ background: {c['player']}; border: 1px solid {c['border']}; border-radius: 10px; }}
 QFrame#Player {{ background: {c['player']}; border-top: 1px solid {c['border']}; }}
 QFrame#Card {{ background: {c['bg2']}; border: 1px solid {c['border']}; border-radius: 12px; }}
 QProgressBar#WebProgress {{ background: transparent; border: none; }}

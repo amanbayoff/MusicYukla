@@ -1336,6 +1336,52 @@ _vp2.clear()
 wait(lambda: (_ym.view.page().runJavaScript("document.getElementById('v').paused", 0, _vp2.append), _vp2 and _vp2[-1] is True)[1], 10, "ytm paused by own")
 check(_pl.remote is None and _pl.title.text() == "Yana o'zimniki" and _vp2 and _vp2[-1] is True,
       f"Bitta ovoz manbai: o'z pleerimiz qaytadan boshqaradi, YouTube Music pauza ({_pl.remote}, {_vp2[-1:]})")
+
+# ---------------- Mini-pleer (sarlavhadagi tugma)
+win.show_page(HOME)
+pump(50)
+_bm = win.win_btns.btn_mini
+check(_bm.isVisible() and _bm.toolTip() == _t("mini_open"), "Mini-pleer: sarlavhada tugma (ijro bor)")
+win.show_page(YOUTUBE)
+pump(50)
+check(not _bm.isVisible(), "Mini-pleer: YouTube bo'limida tugma yashirin")
+win.show_page(HOME)
+pump(50)
+_bm.click()
+pump(200)
+_mini = win.mini
+check(_mini is not None and _mini.isVisible() and not win.isVisible(), "Mini-pleer: asosiy oyna yashirildi, mini oyna ochildi")
+_fl = _mini.windowFlags()
+check(bool(_fl & Qt.WindowType.WindowStaysOnTopHint) and bool(_fl & Qt.WindowType.FramelessWindowHint),
+      "Mini-pleer: ramkasiz, doim ustida")
+_ag = _mini.screen().availableGeometry()
+_mg = _mini.frameGeometry()
+check(_ag.contains(_mg) and _ag.right() - _mg.right() < 40 and _ag.bottom() - _mg.bottom() < 40,
+      f"Mini-pleer: ekranning o'ng pastida ({_mg.getRect()} / {_ag.getRect()})")
+check(_mini.title.full_text() == "Yana o'zimniki" and _mini.sub.full_text() == "Bojalar", "Mini-pleer: qo'shiq nomi va ijrochi")
+_was = _pl.is_playing
+_mini.btn_play.click()
+pump(100)
+check(_pl.is_playing != _was and _mini.btn_play.property("icon_name") == ("pause" if _pl.is_playing else "play"),
+      "Mini-pleer: ⏯ pleerni boshqaradi va belgi yangilanadi")
+_mini.btn_play.click()
+pump(100)
+check(_pl.is_playing == _was, "Mini-pleer: ⏯ qayta bosildi")
+_mini.btn_stop.click()
+pump(100)
+check(not _pl.is_playing and _mini.btn_play.property("icon_name") == "play", "Mini-pleer: ⏹ to'xtatadi")
+check(_mini.btn_next.isEnabled() == _pl.btn_next.isEnabled() and _mini.btn_prev.isEnabled(),
+      "Mini-pleer: ⏮/⏭ holati pleer bilan bir xil")
+_q = []
+_mini.quit_requested.disconnect(win.quit_app)      # testda dastur yopilmasin
+_mini.quit_requested.connect(lambda: _q.append(1))
+_mini.btn_quit.click()
+check(_q == [1] and _mini.btn_quit.toolTip() == _t("quit_app"), "Mini-pleer: 'Dasturdan chiqish' tugmasi")
+_mini.quit_requested.disconnect()
+_mini.quit_requested.connect(win.quit_app)
+_mini.btn_restore.click()
+pump(200)
+check(win.isVisible() and not _mini.isVisible(), "Mini-pleer: to'liq oynaga qaytish")
 _pl.stop()
 win.show_page(HOME)
 
@@ -1396,6 +1442,10 @@ for _w, _h in ((2560, 1440), (800, 550), (1920, 1080), (1280, 800)):
                 win.settings_page.show_tab(_tab)
             pump(120)
             _bad += [f"{_idx}/{_tab}: {x}" for x in _LC.problems(win, win.stack.currentWidget())]
+            _mb = win.win_btns.btn_mini
+            if _mb.isVisible() and not win.centralWidget().rect().contains(_LC.rect_in(_mb, win.centralWidget())):
+                _bad.append(f"{_idx}: mini-pleer tugmasi oynadan chiqdi")
+    _bad += [] if win.win_btns.btn_mini.isVisible() == win.player.has_media() else ["mini-pleer tugmasi holati"]
     win.grab().save(os.path.join(SHOTS, f"60_adaptive_{_w}.png"))
     check(win.size().width() == _w and not _bad, f"Moslashuvchan oyna {_w}x{_h} (masshtab {_scl.factor()}): "
           + ("hammasi joyida" if not _bad else "; ".join(_bad[:4])))
