@@ -344,3 +344,18 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
 - [x] 38. Mini-pleer: sarlavhadagi tugma, kichik doim ustidagi oyna (o'ng pastda), boshqaruv, tiklash, chiqish.
       `ui/mini_player.py` (MiniPlayer: nom/ijrochi, ⏮ ⏯ ⏭ ⏹, to'liq oyna, chiqish; sudraladi, 2x bosish - qaytish).
       `WindowButtons.btn_mini` ijro bo'lsa va YouTube bo'limi emas bo'lsa ko'rinadi; asosiy oyna fon rejimisiz yashiriladi.
+- [x] UI-2 tekshiruvi (2-agent): topilgan va tuzatilganlar:
+      - YouTube bosh sahifasidagi oldindan ko'rishlar (ytd-video-preview/#inline-preview-player) va youtube.com'da
+        /watch|/shorts|/live|/embed dan boshqa sahifalar musiqani to'xtatardi; 'play' xabari endi 250 ms keyin
+        tekshiriladi, faqat "ovozsiz/pauza -> ovozli" o'tishida bir marta (ovoz surish xabar yog'dirmaydi).
+      - accounts.google.com/ServiceLogin?passive=... (yashirin tekshiruv) kirish deb ushlanmaydi.
+      - YouTube Music ajratilmasdi: fon rejimida sahifa uxlasa pastki pleer eskirgan "o'ynayapti" holatida qolardi
+        (tray/fon rejimi buzilardi). Endi `BrowserPage.music_gone` (uxlash, yopilish, 4 so'rovda qo'shiq yo'q) ->
+        `detach_remote`. So'rov 0.5 s faqat o'ynayotganda, aks holda 1 s.
+      - Sozlamalar -> Tozalash: yo'l havolasi ElideLabel'da HTML manbasi qisqartirilib buzilardi -> `set_link`;
+        doimiy maslahat (tooltip) saqlanadi.
+      - Mini-pleer: asosiy oyna turgan monitorda chiqadi; Alt+F4 bilan yopilsa to'liq oyna qaytadi (dastur
+        ko'rinmay qolmaydi); ochilganda brauzer butun ekrandan chiqadi.
+      - "Ko'proq ko'rsatish": ro'yxat qayta yuklansa manbalar boshidan (`YTM.reset_more`), bir vaqtdagi oqimlar
+        qulf bilan. play_track'dagi ortiqcha qatorlar olib tashlandi.
+      pytest 177/6 skip, smoke 272/272.

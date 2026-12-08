@@ -124,13 +124,31 @@ class ElideLabel(QLabel):
         if name:
             self.setObjectName(name)
         self._full = ""
+        self._link = None          # (href, rang): matn havola sifatida (set_link)
+        self._tip = ""             # doimiy maslahat (setToolTip); qisqargan bo'lsa to'liq matn ham qo'shiladi
+        self.setTextFormat(Qt.TextFormat.PlainText)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(1)
         self.setText(text)
 
     def setText(self, text: str):
         self._full = text or ""
+        if self._link is not None:
+            self._link = None
+            self.setTextFormat(Qt.TextFormat.PlainText)
         super().setText(self._full)
+        self._elide()
+
+    def set_link(self, href: str, text: str, color: str = ""):
+        """Havola: ko'rinadigan matn qisqaradi, HTML buzilmaydi (elidedText HTML manbasiga qo'llanmaydi)."""
+        self._full = text or ""
+        self._link = (href, color)
+        self.setTextFormat(Qt.TextFormat.RichText)
+        QLabel.setText(self, "")
+        self._elide()
+
+    def setToolTip(self, tip: str):
+        self._tip = tip or ""
         self._elide()
 
     def text(self) -> str:
@@ -140,7 +158,7 @@ class ElideLabel(QLabel):
         return self._full
 
     def is_elided(self) -> bool:
-        return super().text() != self._full
+        return self._shown != self._full
 
     def minimumSizeHint(self):
         sh = super().minimumSizeHint()
@@ -162,15 +180,25 @@ class ElideLabel(QLabel):
         if e.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
             self._elide()
 
+    _shown = ""
+
     def _elide(self):
+        import html
         w = max(1, self.width() - 2)
         shown = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, w)
-        if shown != QLabel.text(self):
-            QLabel.setText(self, shown)
-        tip = self._full if shown != self._full else ""
-        if self.toolTip() != tip and (tip or self.property("elide_tip")):
-            self.setToolTip(tip)
-            self.setProperty("elide_tip", bool(tip))
+        self._shown = shown
+        if self._link is not None:
+            href, color = self._link
+            style = f' style="color: {color};"' if color else ""
+            out = f'<a href="{html.escape(href, quote=True)}"{style}>{html.escape(shown)}</a>'
+        else:
+            out = shown
+        if out != QLabel.text(self):
+            QLabel.setText(self, out)
+        parts = [x for x in ((self._full if shown != self._full else ""), self._tip) if x]
+        tip = "\n".join(parts)
+        if QLabel.toolTip(self) != tip:
+            QLabel.setToolTip(self, tip)
 
 
 def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel:

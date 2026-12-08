@@ -38,6 +38,7 @@ class YTM:
         self._chart_cache: dict[tuple, tuple[float, dict]] = {}
         self._trend_cache: dict[tuple, tuple[float, dict]] = {}
         self._more: dict[str, dict] = {}     # "Ko'proq ko'rsatish" holati (davlat bo'yicha)
+        self._more_lock = threading.Lock()   # ikki fon oqimi bitta holatni (pool) bir vaqtda o'zgartirmasin
 
     def api_at(self, country: str):
         """Shu davlat "joylashuvi" bilan YTMusic (get_explore uchun). Qo'llab-quvvatlanmasa - None."""
@@ -408,6 +409,17 @@ class YTM:
         Manbalar ketma-ket: trend playlistining davomi -> yangi kliplar -> trend qidiruvlari (playlistlar,
         qo'shiqlar) -> chart -> o'xshash qo'shiqlar radiosi (ko'rsatilganlardan; cheksiz).
         Qaytaradi: {tracks}. Hech narsa topilmasa UserError (tugma qoladi, qayta bosish mumkin)."""
+        with self._more_lock:
+            return self._trending_more(country, shown, n)
+
+    def reset_more(self, country: str | None = None):
+        """Ro'yxat qaytadan yuklandi: "Ko'proq" manbalari boshidan (ishlayotgan oqim eski holat bilan tugaydi)."""
+        if country is None:
+            self._more = {}
+        else:
+            self._more.pop(country, None)
+
+    def _trending_more(self, country: str, shown: list[Track], n: int) -> dict:
         st = self._more.setdefault(country, {"step": 0, "pool": [], "radio": 0})
         ids = {tr.video_id for tr in shown}
         keys = {tr.key for tr in shown}

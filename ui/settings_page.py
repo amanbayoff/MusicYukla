@@ -473,7 +473,7 @@ class SettingsPage(ScrollPage):
         for s in spots:
             row = self.clean_rows[s.key]
             url = QUrl.fromLocalFile(s.path).toString()
-            row["path"].setText(f'<a href="{url}" style="color: {C["text2"]};">{os.path.normpath(s.path)}</a>')
+            row["path"].set_link(url, os.path.normpath(s.path), C["text2"])
             row["size"].setText(fmt_size(s.size))
             row["btn"].setEnabled(s.size > 0)
         total = sum(s.size for s in spots)

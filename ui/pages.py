@@ -184,6 +184,9 @@ class HomePage(ScrollPage):
         self.src.setText("")
         self.panel.set_tracks([])
         if self.trend:
+            reset = getattr(self.ctx.ytm, "reset_more", None)
+            if reset is not None:
+                reset(self.country)          # "Ko'proq ko'rsatish" manbalari ham boshidan
             fn, args = self.ctx.ytm.trending, (self.country,)
         else:
             fn, args = self.ctx.ytm.charts, (self.country, self.top)
