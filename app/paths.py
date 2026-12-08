@@ -7,7 +7,7 @@ import sys
 
 APP_NAME = "YuklaPro"
 LEGACY_NAME = "MusicYukla"  # 1.3.x gacha: sozlamalar shu papkalarda edi (migrate_legacy ko'chiradi)
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.7.0"
 
 
 def is_frozen() -> bool:

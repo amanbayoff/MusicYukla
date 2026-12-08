@@ -3,7 +3,7 @@
 
 #define AppName "YuklaPro"
 #ifndef AppVersion
-  #define AppVersion "1.6.2"
+  #define AppVersion "1.7.0"
 #endif
 
 [Setup]

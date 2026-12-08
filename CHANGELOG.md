@@ -4,6 +4,34 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 1.7.0 — 2026-12-08
+
+### Yangi
+- **Mini-pleer.** Musiqa o'ynayotganda oyna sarlavhasidagi tugma dasturni kichik oynaga aylantiradi: u ekranning
+  o'ng pastida boshqa oynalar ustida turadi. Unda qo'shiq nomi, ijrochi va ⏮ ⏯ ⏭ ⏹ tugmalari bor; oynani
+  sichqoncha bilan surish mumkin, ikki marta bossangiz yoki "to'liq oyna" tugmasini bossangiz to'liq oyna qaytadi.
+- **YouTube Music pastki pleerda.** YouTube Music bo'limida o'ynayotgan qo'shiq pastki pleerda ko'rinadi: nomi,
+  ijrochisi, muqovasi va vaqti. Pauza, oldingi/keyingi qo'shiq, siljitish va ovozni shu yerdan boshqarish mumkin.
+- **Bir vaqtda faqat bitta ovoz.** YouTube, YouTube Music yoki dastur pleerida biror narsa o'ynay boshlasa,
+  qolganlari pauza qilinadi. Pauza qilingani o'zidan davom etib ketmaydi. Bosh sahifadagi video oldindan
+  ko'rishlari musiqani to'xtatmaydi.
+- **"Ko'proq ko'rsatish"**: Bosh sahifada "Trenddagi qo'shiqlar" ostida tugma - har bosganda yana 20 ta yangi
+  qo'shiq qo'shiladi, takrorlanmaydi va ro'yxat tugab qolmaydi.
+- **Yon panel belgilari.** ☰ bilan yon panel yig'ilganda endi butunlay yashirinmaydi - faqat belgilardan iborat
+  tor ustun qoladi (sichqonchani olib borsangiz bo'lim nomi chiqadi). Holat eslab qolinadi.
+
+### Tuzatildi
+- **YouTube yoki YouTube Music'da Google hisobiga kirishga urinilganda dastur yopilib qolardi.** Endi dastur
+  yiqilmaydi: Sozlamalar ochiladi, kirishni u yerdagi "YouTube'ga kirish" tugmasi orqali qilasiz.
+- **Sozlamalarda "Kirish" va "Chiqish" tugmalari birga ko'rinardi.** Endi hisobga kirilgan bo'lsa faqat
+  "Chiqish", kirilmagan bo'lsa faqat "Kirish" ko'rsatiladi.
+- Fon rejimida YouTube Music uxlatilganda pastki pleer "o'ynayapti" holatida qotib qolmaydi.
+
+### O'zgardi
+- **Moslashuvchan oyna.** Oyna kichraytirilsa yoki kattalashtirilsa, hamma narsa o'lchamga moslashadi -
+  sahifani pastga aylantirish shart emas, kichik ekranlarda ham hamma tugmalar ko'rinadi.
+- **Sozlamalar yorliqlarga bo'lindi** (6 ta bo'lim) - kerakli sozlamani topish osonroq.
+
 ## 1.6.2 — 2026-12-08
 
 ### Yangi

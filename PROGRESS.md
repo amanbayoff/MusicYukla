@@ -314,7 +314,7 @@ Vidjet testlari alohida jarayonda (`tests\widgets_162.py`): boshqa test fayllari
 pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.com, touchpad surish yo'nalishi
 (Windows'da), haqiqiy WinError 32 holati.
 
-## UI-2 (foydalanuvchi tasdiqlagan bandlar; reliz - keyin, faqat foydalanuvchi aytganda)
+## UI-2 (foydalanuvchi tasdiqlagan bandlar; 1.7.0 da chiqarildi)
 - [x] 31. Moslashuvchan oyna, aylantirishsiz: masshtab (shrift/belgi/karta) oyna o'lchamidan, kartalar ustunlari,
       matn "…" bilan qisqaradi; yon panel/sarlavha/pleer doim ko'rinadi. Faqat uzun qo'shiq ro'yxatlari aylanadi.
       `ui\scale.py` (1280x800=1.0, 0.75..1.8, 0.05 qadam; min oyna 800x550), QSS px masshtabi, MainWindow
@@ -359,3 +359,6 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       - "Ko'proq ko'rsatish": ro'yxat qayta yuklansa manbalar boshidan (`YTM.reset_more`), bir vaqtdagi oqimlar
         qulf bilan. play_track'dagi ortiqcha qatorlar olib tashlandi.
       pytest 177/6 skip, smoke 272/272.
+- [x] Reliz 1.7.0 (foydalanuvchi tasdiqladi): APP_VERSION/installer.iss 1.7.0, CHANGELOG.md + CHANGELOG.ru.md
+      (mini-pleer, YouTube Music pastki pleerda, bitta ovoz, "Ko'proq ko'rsatish", yon panel belgilari,
+      moslashuvchan oyna, Sozlamalar yorliqlari; kirishda yiqilish va Kirish/Chiqish tugmalari tuzatildi).
